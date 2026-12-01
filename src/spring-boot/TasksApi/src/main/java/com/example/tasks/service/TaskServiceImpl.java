@@ -22,7 +22,7 @@ public class TaskServiceImpl implements TaskService {
     /**
      * Single constructor, so Spring uses it for injection without needing {@code @Autowired}.
      *
-     * @param taskRepository the bean implementing {@link TaskRepository} ({@link com.example.tasks.repository.InMemoryTaskRepository} today)
+     * @param taskRepository the bean implementing {@link TaskRepository} ({@link com.example.tasks.repository.JdbcTaskRepository} today)
      */
     public TaskServiceImpl(TaskRepository taskRepository) {
         this.taskRepository = taskRepository;
