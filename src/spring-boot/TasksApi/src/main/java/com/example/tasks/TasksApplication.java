@@ -2,14 +2,18 @@ package com.example.tasks;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * Entry point of the Task API.
  * <p>
  * {@code @SpringBootApplication} turns on auto-configuration and component scanning of this
  * package and its sub-packages, which is how the controller, service and repository beans are found.
+ * {@code @ConfigurationPropertiesScan} finds {@code @ConfigurationProperties} classes such as
+ * {@link com.example.tasks.config.TaskProperties} and registers them as beans.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class TasksApplication {
 
 	/**

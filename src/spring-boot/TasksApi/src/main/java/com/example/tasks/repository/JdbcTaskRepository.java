@@ -1,7 +1,7 @@
 package com.example.tasks.repository;
 
 import com.example.tasks.model.Task;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -16,10 +16,10 @@ import java.util.Optional;
 /**
  * {@link TaskRepository} that stores tasks in the {@code tasks} table using {@link JdbcTemplate}.
  * <p>
- * {@code @Primary} makes Spring pick this bean when more than one {@link TaskRepository} exists,
- * so it is injected instead of {@link InMemoryTaskRepository}.
+ * {@code @Profile("!inmemory")} creates this bean in every profile except {@code inmemory},
+ * where {@link InMemoryTaskRepository} is used instead.
  */
-@Primary
+@Profile("!inmemory")
 @Repository
 public class JdbcTaskRepository implements TaskRepository {
 

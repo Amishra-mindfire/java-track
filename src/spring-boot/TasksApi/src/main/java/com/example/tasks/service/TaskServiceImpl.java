@@ -1,14 +1,18 @@
 package com.example.tasks.service;
 
+import com.example.tasks.config.TaskProperties;
+import com.example.tasks.exception.TaskLimitExceededException;
+import com.example.tasks.exception.TaskNotFoundException;
 import com.example.tasks.model.Task;
 import com.example.tasks.repository.TaskRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Default {@link TaskService}, which currently passes every call through to the {@link TaskRepository}.
+ * Default {@link TaskService}, which reads and writes tasks through the {@link TaskRepository}
+ * and throws {@link TaskNotFoundException} when a task doesn't exist. It also enforces the
+ * open-task limit from {@link TaskProperties}.
  * <p>
  * {@code @Service} registers this class as a singleton bean; because it's the only class
  * implementing {@link TaskService}, Spring injects it wherever a {@code TaskService} is needed.
@@ -19,13 +23,18 @@ public class TaskServiceImpl implements TaskService {
     /** Storage for tasks; injected by Spring through the constructor. */
     private final TaskRepository taskRepository;
 
+    /** Configured limits; bound from {@code tasks.*} properties and injected by Spring. */
+    private final TaskProperties taskProperties;
+
     /**
      * Single constructor, so Spring uses it for injection without needing {@code @Autowired}.
      *
-     * @param taskRepository the bean implementing {@link TaskRepository} ({@link com.example.tasks.repository.JdbcTaskRepository} today)
+     * @param taskRepository the bean implementing {@link TaskRepository} for the active profile
+     * @param taskProperties settings bound from {@code tasks.*} properties
      */
-    public TaskServiceImpl(TaskRepository taskRepository) {
+    public TaskServiceImpl(TaskRepository taskRepository, TaskProperties taskProperties) {
         this.taskRepository = taskRepository;
+        this.taskProperties = taskProperties;
     }
 
     /**
@@ -41,40 +50,53 @@ public class TaskServiceImpl implements TaskService {
     /**
      * {@inheritDoc}
      * <p>
-     * Delegates to {@link TaskRepository#findById(long)}.
+     * Throws when {@link TaskRepository#findById(long)} returns an empty result.
      */
     @Override
-    public Optional<Task> findById(long id) {
-        return taskRepository.findById(id);
+    public Task findById(long id) {
+        return taskRepository.findById(id)
+                .orElseThrow(() -> new TaskNotFoundException(id));
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Delegates to {@link TaskRepository#create(Task)}.
+     * Throws {@link TaskLimitExceededException} if the number of open tasks has already reached
+     * {@link TaskProperties#maxOpenTasks()}.
      */
     @Override
     public Task create(Task task) {
+        long openTasks = taskRepository.findAll()
+                .stream()
+                .filter(t -> !t.done())
+                .count();
+
+        if (openTasks >= taskProperties.maxOpenTasks()) {
+            throw new TaskLimitExceededException(taskProperties.maxOpenTasks());
+        }
         return taskRepository.create(task);
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Delegates to {@link TaskRepository#update(long, Task)}.
+     * Throws when {@link TaskRepository#update(long, Task)} returns an empty result.
      */
     @Override
-    public Optional<Task> update(long id, Task task) {
-        return taskRepository.update(id, task);
+    public Task update(long id, Task task) {
+        return taskRepository.update(id, task)
+                .orElseThrow(() -> new TaskNotFoundException(id));
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Delegates to {@link TaskRepository#delete(long)}.
+     * Throws when {@link TaskRepository#delete(long)} reports that nothing was deleted.
      */
     @Override
-    public boolean delete(long id) {
-        return taskRepository.delete(id);
+    public void delete(long id) {
+        if (!taskRepository.delete(id)) {
+            throw new TaskNotFoundException(id);
+        }
     }
 }

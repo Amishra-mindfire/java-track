@@ -1,6 +1,7 @@
 package com.example.tasks.repository;
 
 import com.example.tasks.model.Task;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -16,7 +17,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code @Repository} is a {@code @Component} meant for data access, so component scanning
  * registers this class as a singleton bean. The map and id counter are thread-safe because
  * that single instance serves every request.
+ * <p>
+ * {@code @Profile("inmemory")} creates this bean only when the {@code inmemory} profile is active.
  */
+@Profile("inmemory")
 @Repository
 public class InMemoryTaskRepository implements TaskRepository {
 
