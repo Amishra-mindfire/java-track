@@ -22,7 +22,8 @@ import java.util.List;
  * REST endpoints for tasks under {@code /api/tasks}.
  * <p>
  * {@code @RestController} is {@code @Controller} + {@code @ResponseBody}, so return values are
- * written to the response body as JSON. {@code @RequestMapping} sets the base route
+ * written to the response body as JSON or XML, depending on the request's {@code Accept} header.
+ * {@code @RequestMapping} sets the base route
  * for every method.
  */
 @RestController
@@ -75,6 +76,19 @@ public class TaskController {
     public ResponseEntity<Task> create(@Valid @RequestBody Task task) {
         Task created = taskService.create(task);
         return ResponseEntity.created(URI.create("/api/tasks/" + created.id())).body(created);
+    }
+
+    /**
+     * {@code POST /api/tasks/bulk}: creates several tasks in one transaction. {@code List<@Valid Task>}
+     * validates every element; a failure becomes a 400 in {@code GlobalExceptionHandler}.
+     *
+     * @param tasks the tasks to create
+     * @return the created tasks, with status 201
+     */
+    @PostMapping("/bulk")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<Task> createAll(@RequestBody List<@Valid Task> tasks) {
+        return taskService.createAll(tasks);
     }
 
     /**

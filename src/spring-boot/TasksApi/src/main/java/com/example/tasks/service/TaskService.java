@@ -51,4 +51,14 @@ public interface TaskService {
      */
     void delete(long id);
 
+    /**
+     * Creates several tasks as one unit: either all of them are created or none are.
+     *
+     * @param tasks the tasks to create; any ids are ignored
+     * @return the created tasks, including their new ids, in the same order
+     * @throws com.example.tasks.exception.TaskLimitExceededException if the tasks would exceed
+     *         the open-task limit; nothing is created
+     */
+    List<Task> createAll(List<Task> tasks);
+
 }

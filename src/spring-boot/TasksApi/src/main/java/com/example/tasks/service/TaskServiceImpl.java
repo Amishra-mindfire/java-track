@@ -5,7 +5,10 @@ import com.example.tasks.exception.TaskLimitExceededException;
 import com.example.tasks.exception.TaskNotFoundException;
 import com.example.tasks.model.Task;
 import com.example.tasks.repository.TaskRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -19,6 +22,9 @@ import java.util.List;
  */
 @Service
 public class TaskServiceImpl implements TaskService {
+
+    /** Logger for this class; SLF4J sends output to Logback, which Spring Boot configures. */
+    private static final Logger log = LoggerFactory.getLogger(TaskServiceImpl.class);
 
     /** Storage for tasks; injected by Spring through the constructor. */
     private final TaskRepository taskRepository;
@@ -74,7 +80,9 @@ public class TaskServiceImpl implements TaskService {
         if (openTasks >= taskProperties.maxOpenTasks()) {
             throw new TaskLimitExceededException(taskProperties.maxOpenTasks());
         }
-        return taskRepository.create(task);
+        Task created = taskRepository.create(task);
+        log.info("Created task {}", created.id());
+        return created;
     }
 
     /**
@@ -98,5 +106,22 @@ public class TaskServiceImpl implements TaskService {
         if (!taskRepository.delete(id)) {
             throw new TaskNotFoundException(id);
         }
+        log.info("Deleted task {}", id);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * {@code @Transactional} runs the whole method in one database transaction: Spring commits it if
+     * the method returns normally and rolls it back if a {@code RuntimeException} escapes. The calls
+     * to {@link #create(Task)} are made on {@code this}, so they bypass Spring's proxy: they still run
+     * inside this transaction, but {@code LoggingAspect} doesn't time them.
+     */
+    @Override
+    @Transactional
+    public List<Task> createAll(List<Task> tasks) {
+        return tasks.stream()
+                .map(this::create)
+                .toList();
     }
 }
