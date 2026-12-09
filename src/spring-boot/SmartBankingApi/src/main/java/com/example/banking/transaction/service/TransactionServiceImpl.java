@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.banking.account.model.Account;
 import com.example.banking.account.model.AccountStatus;
@@ -20,41 +21,53 @@ import com.example.banking.transaction.exception.InvalidAmountException;
 import com.example.banking.transaction.exception.InvalidTransactionException;
 import com.example.banking.transaction.exception.MinimumBalanceException;
 import com.example.banking.transaction.model.Transaction;
-import com.example.banking.transaction.model.TransactionStatus;
 import com.example.banking.transaction.model.TransactionType;
 import com.example.banking.transaction.repository.TransactionRepository;
 
 /**
  * Default {@link TransactionService}.
  * <p>
- * Each public method follows the same shape: find the account(s) and check ownership, then run
- * the rule checks and the balance update inside {@link #attempt}, which records the outcome.
+ * <b>Transaction management.</b> Every money movement is one {@code @Transactional} method:
+ * Spring opens a database transaction before the method, commits it when the method returns and
+ * rolls it back if a {@link RuntimeException} escapes. So a transfer's debit, credit and log entry
+ * are saved together or not at all; a crash between the debit and the credit cannot lose money.
+ * <p>
+ * <b>Locking.</b> Accounts are read with {@code SELECT ... FOR UPDATE}. The row lock lasts until
+ * commit, so two withdrawals from the same account run one after the other and the second one
+ * sees the balance the first one left.
+ * <p>
+ * Each movement follows the same shape: lock the account(s) and check ownership, then run the
+ * rule checks and the balance update inside {@link #attempt}, which records the outcome.
  */
 @Service
 public class TransactionServiceImpl implements TransactionService {
 
     private final AccountService accountService;
     private final TransactionRepository transactionRepository;
+    private final TransactionRecorder recorder;
     private final BankingProperties properties;
     private final Clock clock;
 
     /**
-     * @param accountService        account lookups, state checks and balance updates
-     * @param transactionRepository the transaction log
+     * @param accountService        account locking, state checks and balance updates
+     * @param transactionRepository the transaction log, for history and the daily total
+     * @param recorder              writes log entries with the right transaction propagation
      * @param properties            bank-wide limits
-     * @param clock                 source of "now" and "today"
+     * @param clock                 source of "today" for the daily limit
      */
     public TransactionServiceImpl(AccountService accountService, TransactionRepository transactionRepository,
-                                  BankingProperties properties, Clock clock) {
+                                  TransactionRecorder recorder, BankingProperties properties, Clock clock) {
         this.accountService = accountService;
         this.transactionRepository = transactionRepository;
+        this.recorder = recorder;
         this.properties = properties;
         this.clock = clock;
     }
 
     @Override
+    @Transactional
     public Transaction makeInitialDeposit(Caller caller, String accountNumber, BigDecimal amount) {
-        Account account = accountService.getOwnedAccount(caller, accountNumber);
+        Account account = accountService.lockOwnedAccount(caller, accountNumber);
         return attempt(TransactionType.INITIAL_DEPOSIT, null, accountNumber, amount, () -> {
             accountService.requireStatus(account, AccountStatus.PENDING_INITIAL_DEPOSIT);
             validateAmount(amount);
@@ -68,8 +81,9 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
+    @Transactional
     public Transaction deposit(Caller caller, String accountNumber, BigDecimal amount) {
-        Account account = accountService.getOwnedAccount(caller, accountNumber);
+        Account account = accountService.lockOwnedAccount(caller, accountNumber);
         return attempt(TransactionType.DEPOSIT, null, accountNumber, amount, () -> {
             accountService.requireStatus(account, AccountStatus.ACTIVE);
             validateAmount(amount);
@@ -78,8 +92,9 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
+    @Transactional
     public Transaction withdraw(Caller caller, String accountNumber, BigDecimal amount) {
-        Account account = accountService.getOwnedAccount(caller, accountNumber);
+        Account account = accountService.lockOwnedAccount(caller, accountNumber);
         return attempt(TransactionType.WITHDRAWAL, accountNumber, null, amount, () -> {
             checkDebit(account, amount);
             accountService.updateBalance(accountNumber, account.balance().subtract(amount));
@@ -87,12 +102,21 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
+    @Transactional
     public Transaction transfer(Caller caller, String fromAccountNumber, String toAccountNumber, BigDecimal amount) {
         if (fromAccountNumber.equals(toAccountNumber)) {
             throw new InvalidTransactionException("Source and destination accounts must be different.");
         }
-        Account source = accountService.getOwnedAccount(caller, fromAccountNumber);
-        Account destination = accountService.getAccount(toAccountNumber);
+
+        // Lock both rows in a fixed (alphabetical) order. If transfer A->B locked A first while a
+        // transfer B->A locked B first, each would wait for the other forever: a deadlock. With a
+        // fixed order, both try the same row first, so one simply waits for the other to finish.
+        boolean sourceFirst = fromAccountNumber.compareTo(toAccountNumber) < 0;
+        Account firstLocked = accountService.lockAccount(sourceFirst ? fromAccountNumber : toAccountNumber);
+        Account secondLocked = accountService.lockAccount(sourceFirst ? toAccountNumber : fromAccountNumber);
+        Account source = sourceFirst ? firstLocked : secondLocked;
+        Account destination = sourceFirst ? secondLocked : firstLocked;
+        accountService.requireOwner(caller, source);
 
         return attempt(TransactionType.TRANSFER, fromAccountNumber, toAccountNumber, amount, () -> {
             checkDebit(source, amount);
@@ -103,20 +127,21 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
+    @Transactional
     public Account closeAccount(Caller caller, String accountNumber) {
-        Account account = accountService.getOwnedAccount(caller, accountNumber);
+        Account account = accountService.lockOwnedAccount(caller, accountNumber);
         if (account.status() == AccountStatus.PENDING_INITIAL_DEPOSIT) {
             accountService.updateBalanceAndStatus(accountNumber, account.balance(), AccountStatus.CLOSED);
         } else {
             accountService.requireStatus(account, AccountStatus.ACTIVE);
             accountService.updateBalanceAndStatus(accountNumber, BigDecimal.ZERO.setScale(2), AccountStatus.CLOSED);
-            record(TransactionType.CLOSURE_PAYOUT, accountNumber, null, account.balance(),
-                    TransactionStatus.SUCCESS, null);
+            recorder.recordSuccess(TransactionType.CLOSURE_PAYOUT, accountNumber, null, account.balance());
         }
         return accountService.getAccount(accountNumber);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Transaction> getHistory(Caller caller, String accountNumber) {
         accountService.viewAccount(caller, accountNumber);
         return transactionRepository.findByAccount(accountNumber);
@@ -128,18 +153,19 @@ public class TransactionServiceImpl implements TransactionService {
 
     /**
      * Runs the rule checks and balance update of one money movement and records the outcome.
-     * On success a {@code SUCCESS} entry is saved and returned; if a business rule refuses the
-     * movement, a {@code FAILED} entry with the reason is saved and the exception is re-thrown.
+     * On success the entry joins the current transaction. If a business rule refuses the movement,
+     * the failure is recorded in a separate transaction (it must survive the rollback) and the
+     * exception is re-thrown, which makes Spring roll back the movement's transaction.
      */
     private Transaction attempt(TransactionType type, String from, String to, BigDecimal amount, Runnable movement) {
         requirePositive(amount);
         try {
             movement.run();
         } catch (BankingException ex) {
-            record(type, from, to, amount, TransactionStatus.FAILED, ex.getMessage());
+            recorder.recordFailure(type, from, to, amount, ex.getMessage());
             throw ex;
         }
-        return record(type, from, to, amount, TransactionStatus.SUCCESS, null);
+        return recorder.recordSuccess(type, from, to, amount);
     }
 
     /** All rules that apply whenever money leaves an account (withdrawal and transfer). */
@@ -168,7 +194,11 @@ public class TransactionServiceImpl implements TransactionService {
         }
     }
 
-    /** Business rule: money leaving an account today, including this amount, stays within the daily limit. */
+    /**
+     * Business rule: money leaving an account today, including this amount, stays within the daily
+     * limit. The account row is locked, so no other debit of this account can be added to today's
+     * total between this check and the commit.
+     */
     private void ensureWithinDailyLimit(Account account, BigDecimal amount) {
         LocalDateTime startOfToday = LocalDate.now(clock).atStartOfDay();
         BigDecimal usedToday = transactionRepository.sumOutgoingSince(account.accountNumber(), startOfToday);
@@ -189,14 +219,5 @@ public class TransactionServiceImpl implements TransactionService {
         BigDecimal maxAllowed = account.balance().subtract(minimum).max(BigDecimal.ZERO);
         throw new MinimumBalanceException("A minimum balance of " + Money.format(minimum) + " must be kept in a "
                 + account.accountType() + " account. You can debit at most " + Money.format(maxAllowed) + ".");
-    }
-
-    /** Appends one entry to the transaction log with the next ID and the current time. */
-    private Transaction record(TransactionType type, String from, String to, BigDecimal amount,
-                               TransactionStatus status, String remarks) {
-        Transaction transaction = new Transaction(transactionRepository.nextTransactionId(), type, from, to,
-                amount, status, remarks, LocalDateTime.now(clock));
-        transactionRepository.insert(transaction);
-        return transaction;
     }
 }

@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.banking.common.security.Caller;
 import com.example.banking.customer.exception.CustomerNotEligibleException;
@@ -38,6 +39,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
     public Customer register(String fullName, String email, String phone, LocalDate dateOfBirth) {
         requireAdult(dateOfBirth);
         if (customerRepository.existsByEmail(email)) {
@@ -60,6 +62,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Customer getCustomer(Caller caller, String customerId) {
         if (!caller.isAdmin() && !caller.owns(customerId)) {
             throw new CustomerNotFoundException(customerId);
@@ -69,6 +72,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public void requireExists(String customerId) {
         if (customerRepository.findById(customerId).isEmpty()) {
             throw new CustomerNotFoundException(customerId);
@@ -76,6 +80,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Customer> getAllCustomers() {
         return customerRepository.findAll();
     }

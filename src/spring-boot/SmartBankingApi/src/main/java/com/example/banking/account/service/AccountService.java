@@ -11,9 +11,9 @@ import com.example.banking.common.security.Caller;
 /**
  * Business operations on accounts: opening, viewing, the account lifecycle and ownership.
  * <p>
- * The transaction module moves money through the {@code getOwnedAccount}, {@code getAccount},
- * {@code requireStatus} and {@code update...} methods instead of using the repository itself,
- * so every rule about accounts stays in this module.
+ * The transaction module moves money through the {@code lock...}, {@code requireStatus} and
+ * {@code update...} methods instead of using the repository itself, so every rule about accounts
+ * stays in this module.
  */
 public interface AccountService {
 
@@ -48,25 +48,42 @@ public interface AccountService {
     Account viewAccount(Caller caller, String accountNumber);
 
     /**
-     * Returns an account the caller is about to move money out of or change; only its owner may
-     * do that (staff cannot withdraw from a customer's account).
-     *
-     * @param caller        the user making the request
-     * @param accountNumber number to look up
-     * @return the account
-     * @throws com.example.banking.account.exception.AccountNotFoundException     if it does not exist
-     * @throws com.example.banking.account.exception.AccountAccessDeniedException if the caller is not the owner
-     */
-    Account getOwnedAccount(Caller caller, String accountNumber);
-
-    /**
-     * Returns any account without an ownership check, e.g. the destination of a transfer.
+     * Returns any account without an ownership check or lock, for display only.
      *
      * @param accountNumber number to look up
      * @return the account
      * @throws com.example.banking.account.exception.AccountNotFoundException if it does not exist
      */
     Account getAccount(String accountNumber);
+
+    /**
+     * Reads an account and locks its row until the surrounding database transaction ends, so no
+     * other request can change its balance in the meantime. Must be called inside a transaction.
+     *
+     * @param accountNumber number to look up and lock
+     * @return the locked account, with its latest balance
+     * @throws com.example.banking.account.exception.AccountNotFoundException if it does not exist
+     */
+    Account lockAccount(String accountNumber);
+
+    /**
+     * Locks an account (see {@link #lockAccount}) and checks that the caller owns it. Used before
+     * moving money out of or changing an account; staff cannot do that to a customer's account.
+     *
+     * @param caller        the user making the request
+     * @param accountNumber number to look up and lock
+     * @return the locked account
+     * @throws com.example.banking.account.exception.AccountNotFoundException     if it does not exist
+     * @throws com.example.banking.account.exception.AccountAccessDeniedException if the caller is not the owner
+     */
+    Account lockOwnedAccount(Caller caller, String accountNumber);
+
+    /**
+     * @param caller  the user making the request
+     * @param account the account to check
+     * @throws com.example.banking.account.exception.AccountAccessDeniedException if the caller is not the owner
+     */
+    void requireOwner(Caller caller, Account account);
 
     /**
      * Checks that an account is in the status an operation needs.
@@ -78,7 +95,8 @@ public interface AccountService {
     void requireStatus(Account account, AccountStatus required);
 
     /**
-     * Saves a new balance after a money movement.
+     * Saves a new balance after a money movement. Must be called inside a transaction that
+     * locked the account.
      *
      * @param accountNumber account to change
      * @param newBalance    the balance after the movement; never below zero
@@ -86,7 +104,8 @@ public interface AccountService {
     void updateBalance(String accountNumber, BigDecimal newBalance);
 
     /**
-     * Saves a new balance and status together, e.g. for activation or closure.
+     * Saves a new balance and status together, e.g. for activation or closure. Must be called
+     * inside a transaction that locked the account.
      *
      * @param accountNumber account to change
      * @param newBalance    the new balance

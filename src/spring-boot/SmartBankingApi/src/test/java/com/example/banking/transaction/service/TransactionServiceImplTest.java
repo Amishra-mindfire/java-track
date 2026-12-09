@@ -61,12 +61,15 @@ class TransactionServiceImplTest {
         transactionRepository = mock(TransactionRepository.class);
         BankingProperties properties = new BankingProperties(
                 new BigDecimal("100000.00"), new BigDecimal("50000.00"), 5);
-        service = new TransactionServiceImpl(accountService, transactionRepository, properties, FIXED_CLOCK);
+        // A real recorder over the mocked repository: outside Spring its @Transactional settings do nothing.
+        TransactionRecorder recorder = new TransactionRecorder(transactionRepository, FIXED_CLOCK);
+        service = new TransactionServiceImpl(accountService, transactionRepository, recorder, properties, FIXED_CLOCK);
 
         when(transactionRepository.nextTransactionId()).thenReturn("TXN000001");
         when(transactionRepository.sumOutgoingSince(anyString(), any())).thenReturn(BigDecimal.ZERO);
         // The status check is real logic, so the real method runs on the mock.
         doCallRealMethod().when(accountService).requireStatus(any(), any());
+        doCallRealMethod().when(accountService).requireOwner(any(), any());
     }
 
     @Test
@@ -154,13 +157,13 @@ class TransactionServiceImplTest {
     void transferToTheSameAccountIsRefusedBeforeAnyLookup() {
         assertThatThrownBy(() -> service.transfer(OWNER, "SB00000001", "SB00000001", new BigDecimal("10.00")))
                 .isInstanceOf(InvalidTransactionException.class);
-        verify(accountService, never()).getOwnedAccount(any(), anyString());
+        verify(accountService, never()).lockAccount(anyString());
     }
 
     @Test
     void transferMovesMoneyBetweenAccounts() {
         givenOwnedAccount(account("SB00000001", AccountType.SAVINGS, "9000.00", AccountStatus.ACTIVE));
-        when(accountService.getAccount("SB00000002"))
+        when(accountService.lockAccount("SB00000002"))
                 .thenReturn(account("SB00000002", AccountType.SAVINGS, "3000.00", AccountStatus.ACTIVE));
 
         service.transfer(OWNER, "SB00000001", "SB00000002", new BigDecimal("1000.00"));
@@ -172,7 +175,7 @@ class TransactionServiceImplTest {
     @Test
     void someoneElsesAccountCannotBeUsedAndNothingIsRecorded() {
         // The account service refuses a caller who is not the owner; the money logic must not run.
-        when(accountService.getOwnedAccount(STRANGER, "SB00000001"))
+        when(accountService.lockOwnedAccount(STRANGER, "SB00000001"))
                 .thenThrow(new AccountAccessDeniedException("SB00000001"));
 
         assertThatThrownBy(() -> service.withdraw(STRANGER, "SB00000001", new BigDecimal("100.00")))
@@ -181,7 +184,8 @@ class TransactionServiceImplTest {
     }
 
     private void givenOwnedAccount(Account account) {
-        when(accountService.getOwnedAccount(OWNER, account.accountNumber())).thenReturn(account);
+        when(accountService.lockOwnedAccount(OWNER, account.accountNumber())).thenReturn(account);
+        when(accountService.lockAccount(account.accountNumber())).thenReturn(account);
     }
 
     private Transaction recordedTransaction() {
