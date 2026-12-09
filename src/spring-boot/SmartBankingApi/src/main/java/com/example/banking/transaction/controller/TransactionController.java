@@ -2,6 +2,7 @@ package com.example.banking.transaction.controller;
 
 import java.util.List;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,9 @@ import jakarta.validation.Valid;
  * POST /api/transfers
  * GET  /api/accounts/{n}/transactions
  * </pre>
+ * Money movements need the CUSTOMER role ({@code @PreAuthorize}); the history is open to the owner
+ * and to staff, which the service checks.
+ * <p>
  * Every movement answers with the recorded transaction. A movement refused by a bank rule is
  * answered with an error (and also kept in the history as FAILED).
  */
@@ -50,6 +54,7 @@ public class TransactionController {
      * @return the recorded transaction
      */
     @PostMapping("/accounts/{accountNumber}/initial-deposit")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public TransactionResponse initialDeposit(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                               @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.makeInitialDeposit(caller, accountNumber, request.amount()));
@@ -62,6 +67,7 @@ public class TransactionController {
      * @return the recorded transaction
      */
     @PostMapping("/accounts/{accountNumber}/deposit")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public TransactionResponse deposit(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                        @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.deposit(caller, accountNumber, request.amount()));
@@ -74,6 +80,7 @@ public class TransactionController {
      * @return the recorded transaction
      */
     @PostMapping("/accounts/{accountNumber}/withdraw")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public TransactionResponse withdraw(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                         @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.withdraw(caller, accountNumber, request.amount()));
@@ -85,6 +92,7 @@ public class TransactionController {
      * @return the recorded transaction
      */
     @PostMapping("/transfers")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public TransactionResponse transfer(Caller caller, @Valid @RequestBody TransferRequest request) {
         return TransactionResponse.from(transactionService.transfer(caller, request.fromAccount(),
                 request.toAccount(), request.amount()));

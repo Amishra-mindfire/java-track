@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,9 @@ import jakarta.validation.Valid;
 /**
  * REST endpoints for accounts under {@code /api/accounts}: open, list, view, close, and the
  * staff-only freeze and unfreeze.
+ * <p>
+ * {@code @PreAuthorize} states the role each endpoint needs (403 otherwise); whether the caller owns
+ * the account is a business rule checked in the service layer.
  * <p>
  * {@code @AccountNumber} on a path variable is checked by Spring's built-in method validation;
  * a bad value is answered with 400 before the method runs.
@@ -52,6 +56,7 @@ public class AccountController {
      * @return 201 Created with the pending account and a {@code Location} header
      */
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<AccountResponse> openAccount(Caller caller, @Valid @RequestBody OpenAccountRequest request) {
         Account account = accountService.openAccount(caller, request.accountType());
         return ResponseEntity.created(URI.create("/api/accounts/" + account.accountNumber()))
@@ -63,6 +68,7 @@ public class AccountController {
      * @return the caller's accounts
      */
     @GetMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public List<AccountResponse> getMyAccounts(Caller caller) {
         return accountService.getMyAccounts(caller).stream().map(AccountResponse::from).toList();
     }
@@ -85,6 +91,7 @@ public class AccountController {
      * @return the closed account
      */
     @PostMapping("/{accountNumber}/close")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public AccountResponse closeAccount(Caller caller, @PathVariable @AccountNumber String accountNumber) {
         return AccountResponse.from(transactionService.closeAccount(caller, accountNumber));
     }
@@ -96,6 +103,7 @@ public class AccountController {
      * @return the frozen account
      */
     @PostMapping("/{accountNumber}/freeze")
+    @PreAuthorize("hasRole('ADMIN')")
     public AccountResponse freeze(@PathVariable @AccountNumber String accountNumber) {
         return AccountResponse.from(accountService.freezeAccount(accountNumber));
     }
@@ -107,6 +115,7 @@ public class AccountController {
      * @return the active account
      */
     @PostMapping("/{accountNumber}/unfreeze")
+    @PreAuthorize("hasRole('ADMIN')")
     public AccountResponse unfreeze(@PathVariable @AccountNumber String accountNumber) {
         return AccountResponse.from(accountService.unfreezeAccount(accountNumber));
     }

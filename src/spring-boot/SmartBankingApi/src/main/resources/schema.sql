@@ -52,3 +52,17 @@ CREATE TABLE IF NOT EXISTS transactions (
 -- History and daily-limit queries search by account, so both account columns are indexed.
 CREATE INDEX IF NOT EXISTS ix_transactions_from ON transactions (from_account, created_at);
 CREATE INDEX IF NOT EXISTS ix_transactions_to ON transactions (to_account, created_at);
+
+-- Login accounts. The password is stored only as a BCrypt hash, never as plain text.
+CREATE TABLE IF NOT EXISTS app_users (
+    username      VARCHAR(254) PRIMARY KEY,
+    password_hash VARCHAR(100) NOT NULL,
+    role          VARCHAR(10)  NOT NULL,
+    customer_id   VARCHAR(12),
+    created_at    TIMESTAMP    NOT NULL,
+    CONSTRAINT fk_app_users_customer FOREIGN KEY (customer_id) REFERENCES customers (customer_id),
+    CONSTRAINT ck_app_users_role CHECK (role IN ('CUSTOMER', 'ADMIN')),
+    -- A customer login always points to a customer profile; a staff login never does.
+    CONSTRAINT ck_app_users_customer CHECK ((role = 'CUSTOMER' AND customer_id IS NOT NULL)
+                                         OR (role = 'ADMIN' AND customer_id IS NULL))
+);

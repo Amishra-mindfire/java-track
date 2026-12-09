@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -55,6 +57,39 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Business rule refused {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
         ProblemDetail problem = problem(ex.getStatus(), ex.getTitle(), ex.getMessage(), request.getRequestURI());
         return ResponseEntity.status(ex.getStatus()).body(problem);
+    }
+
+    /**
+     * No token, or an invalid or expired one. Reached from the security filter through
+     * {@code ProblemDetailSecurityHandler}.
+     *
+     * @param ex      why authentication failed (logged, not shown: it may describe the token)
+     * @param request the current request
+     * @return a 401 problem response
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        log.warn("Authentication failed for {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        ProblemDetail problem = problem(HttpStatus.UNAUTHORIZED, "Not authenticated",
+                "A valid access token is required. Log in and send it as 'Authorization: Bearer <token>'.",
+                request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    /**
+     * A logged-in user lacks the role an endpoint needs, e.g. a customer calling a staff-only
+     * endpoint protected by {@code @PreAuthorize}.
+     *
+     * @param ex      the denial
+     * @param request the current request
+     * @return a 403 problem response
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("Access denied for {} {}", request.getMethod(), request.getRequestURI());
+        ProblemDetail problem = problem(HttpStatus.FORBIDDEN, "Access denied",
+                "You do not have permission to perform this action.", request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
     }
 
     /**

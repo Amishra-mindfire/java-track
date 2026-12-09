@@ -44,6 +44,21 @@
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
 
+        <!-- Spring Security: the filter chain, password hashing and method security (@PreAuthorize). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <!--
+            OAuth2 resource server: verifies the JWT in the "Authorization: Bearer" header on every request.
+            It brings Nimbus JOSE + JWT, which is also used to sign the tokens this API issues at login.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
         <!-- Health and metrics endpoints; also exposes HikariCP pool metrics. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
