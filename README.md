@@ -14,6 +14,7 @@ features, plus a console-based **Smart Banking System** assignment.
 | `src/LambdasAndStreams` | Lambdas & Streams | `forEach`, `map`, `filter` and other stream operations |
 | `src/Concurrency` | Concurrency | Two `Runnable` tasks running on separate threads |
 | `src/SmartBankingSystem` | Assignment | Console banking app (details below) |
+| `src/spring-boot/SmartBankingApi` | Assignment | The banking app as a Spring Boot REST API with JDBC, a connection pool, transactions, JWT security and logging ([README](src/spring-boot/SmartBankingApi/README.md)) |
 
 ## Smart Banking System
 
@@ -36,6 +37,9 @@ All data is kept in memory.
 - **Generated IDs:** customers `CUST0001`, accounts `SB00000001`, transactions `TXN000001`.
 
 All limits and formats live in `util/BankingConstants.java`.
+
+The REST API version, with account-type minimum balances, JWT login and a database, is in
+[`src/spring-boot/SmartBankingApi`](src/spring-boot/SmartBankingApi/README.md).
 
 ### Structure
 ```

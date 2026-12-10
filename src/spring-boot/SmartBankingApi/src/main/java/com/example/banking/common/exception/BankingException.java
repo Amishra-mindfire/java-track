@@ -13,7 +13,10 @@ import org.springframework.http.HttpStatus;
  */
 public abstract class BankingException extends RuntimeException {
 
+    /** HTTP status the API answers with for this failure. */
     private final HttpStatus status;
+
+    /** Short, fixed summary of this kind of failure, used as the problem title. */
     private final String title;
 
     /**

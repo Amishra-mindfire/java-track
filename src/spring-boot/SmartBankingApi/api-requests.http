@@ -1,0 +1,264 @@
+### Smart Banking API - every endpoint, in the order of a normal session.
+#
+# How to use (IntelliJ IDEA HTTP Client):
+#   1. Start the app:  ./mvnw spring-boot:run
+#   2. Run the requests from top to bottom with the green arrows. Login requests save the token,
+#      and "open account" requests save the account number, into variables used further down.
+#   3. Running the file a second time fails registration with 409 (email already exists).
+#      Stop the app and delete the ./data folder to start again with an empty database.
+#
+# Every response carries an X-Request-Id header. Search the logs (logs/banking.log) for that value
+# to see every line logged for the request.
+
+@host = http://localhost:8080
+
+########################################################################################################
+### 1. Health check (public)
+GET {{host}}/actuator/health
+
+########################################################################################################
+### 2. Register customer Anita (public) -> 201 Created
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Anita Sharma",
+  "email": "anita@example.com",
+  "phone": "9876543210",
+  "dateOfBirth": "1995-04-23",
+  "password": "Secret@123"
+}
+
+### 3. Register customer Ravi (public) -> 201 Created
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Ravi Kumar",
+  "email": "ravi@example.com",
+  "phone": "9123456780",
+  "dateOfBirth": "1988-11-02",
+  "password": "Secret@123"
+}
+
+### 4. Registration with invalid input -> 400 with an "errors" map (format checks in the controller layer)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Anita99",
+  "email": "anita@",
+  "phone": "12345",
+  "dateOfBirth": "2999-01-01",
+  "password": "weak"
+}
+
+### 5. Registration of a 15-year-old -> 422 (business rule in the service layer)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Young Person",
+  "email": "young@example.com",
+  "phone": "9000000001",
+  "dateOfBirth": "2011-06-15",
+  "password": "Secret@123"
+}
+
+########################################################################################################
+### 6. Login as Anita -> token saved as {{anitaToken}}
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anita@example.com", "password": "Secret@123" }
+
+> {% client.global.set("anitaToken", response.body.accessToken); %}
+
+### 7. Login as Ravi -> token saved as {{raviToken}}
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "ravi@example.com", "password": "Secret@123" }
+
+> {% client.global.set("raviToken", response.body.accessToken); %}
+
+### 8. Login as the staff admin -> token saved as {{adminToken}}
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "admin@smartbank.example", "password": "Admin@12345" }
+
+> {% client.global.set("adminToken", response.body.accessToken); %}
+
+### 9. Wrong password -> 401 "Email or password is incorrect."
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anita@example.com", "password": "Wrong@123" }
+
+########################################################################################################
+### 10. Anita's profile
+GET {{host}}/api/customers/me
+Authorization: Bearer {{anitaToken}}
+
+### 11. All customers as a customer -> 403 (staff only)
+GET {{host}}/api/customers
+Authorization: Bearer {{anitaToken}}
+
+### 12. All customers as admin -> 200
+GET {{host}}/api/customers
+Authorization: Bearer {{adminToken}}
+
+### 13. No token -> 401
+GET {{host}}/api/accounts
+
+########################################################################################################
+### 14. Anita opens a SAVINGS account (min balance 2,000) -> PENDING_INITIAL_DEPOSIT, saved as {{anitaAccount}}
+POST {{host}}/api/accounts
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "accountType": "SAVINGS" }
+
+> {% client.global.set("anitaAccount", response.body.accountNumber); %}
+
+### 15. Ravi opens a CURRENT account (min balance 10,000), saved as {{raviAccount}}
+POST {{host}}/api/accounts
+Authorization: Bearer {{raviToken}}
+Content-Type: application/json
+
+{ "accountType": "CURRENT" }
+
+> {% client.global.set("raviAccount", response.body.accountNumber); %}
+
+### 16. Deposit into a pending account -> 409 "pending its initial deposit"
+POST {{host}}/api/accounts/{{anitaAccount}}/deposit
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 500 }
+
+### 17. Initial deposit below the SAVINGS minimum -> 422 "must be at least ₹2,000.00"
+POST {{host}}/api/accounts/{{anitaAccount}}/initial-deposit
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 1500 }
+
+### 18. Initial deposit that activates Anita's account
+POST {{host}}/api/accounts/{{anitaAccount}}/initial-deposit
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 25000 }
+
+### 19. Initial deposit that activates Ravi's CURRENT account (needs at least 10,000)
+POST {{host}}/api/accounts/{{raviAccount}}/initial-deposit
+Authorization: Bearer {{raviToken}}
+Content-Type: application/json
+
+{ "amount": 15000 }
+
+### 20. Anita's accounts
+GET {{host}}/api/accounts
+Authorization: Bearer {{anitaToken}}
+
+### 21. One account with balance, status and minimum balance
+GET {{host}}/api/accounts/{{anitaAccount}}
+Authorization: Bearer {{anitaToken}}
+
+### 22. Ravi looking at Anita's account -> 403
+GET {{host}}/api/accounts/{{anitaAccount}}
+Authorization: Bearer {{raviToken}}
+
+########################################################################################################
+### 23. Deposit
+POST {{host}}/api/accounts/{{anitaAccount}}/deposit
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 5000.50 }
+
+### 24. Withdrawal
+POST {{host}}/api/accounts/{{anitaAccount}}/withdraw
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 3000 }
+
+### 25. Withdrawal below the minimum balance -> 422 "You can debit at most ..." (recorded as FAILED)
+POST {{host}}/api/accounts/{{anitaAccount}}/withdraw
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 26000 }
+
+### 26. Amount with three decimals -> 400
+POST {{host}}/api/accounts/{{anitaAccount}}/withdraw
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 10.555 }
+
+### 27. Transfer from Anita to Ravi
+POST {{host}}/api/transfers
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "fromAccount": "{{anitaAccount}}", "toAccount": "{{raviAccount}}", "amount": 2000 }
+
+### 28. Transfer to the same account -> 422
+POST {{host}}/api/transfers
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "fromAccount": "{{anitaAccount}}", "toAccount": "{{anitaAccount}}", "amount": 100 }
+
+### 29. Transaction history, newest first (failed attempts included)
+GET {{host}}/api/accounts/{{anitaAccount}}/transactions
+Authorization: Bearer {{anitaToken}}
+
+### 30. Malformed account number in the URL -> 400
+GET {{host}}/api/accounts/12345
+Authorization: Bearer {{anitaToken}}
+
+########################################################################################################
+### 31. Admin freezes Ravi's account
+POST {{host}}/api/accounts/{{raviAccount}}/freeze
+Authorization: Bearer {{adminToken}}
+
+### 32. Ravi withdraws from the frozen account -> 409 "frozen"
+POST {{host}}/api/accounts/{{raviAccount}}/withdraw
+Authorization: Bearer {{raviToken}}
+Content-Type: application/json
+
+{ "amount": 100 }
+
+### 33. Customer tries to unfreeze -> 403 (staff only)
+POST {{host}}/api/accounts/{{raviAccount}}/unfreeze
+Authorization: Bearer {{raviToken}}
+
+### 34. Admin unfreezes Ravi's account
+POST {{host}}/api/accounts/{{raviAccount}}/unfreeze
+Authorization: Bearer {{adminToken}}
+
+### 35. Admin views any account's history
+GET {{host}}/api/accounts/{{raviAccount}}/transactions
+Authorization: Bearer {{adminToken}}
+
+########################################################################################################
+### 36. Anita closes her account: the balance is paid out and the status becomes CLOSED
+POST {{host}}/api/accounts/{{anitaAccount}}/close
+Authorization: Bearer {{anitaToken}}
+
+### 37. Deposit into the closed account -> 409 "closed"
+POST {{host}}/api/accounts/{{anitaAccount}}/deposit
+Authorization: Bearer {{anitaToken}}
+Content-Type: application/json
+
+{ "amount": 100 }
+
+########################################################################################################
+### 38. Connection pool metrics (admin only): connections currently in use
+GET {{host}}/actuator/metrics/hikaricp.connections.active
+Authorization: Bearer {{adminToken}}

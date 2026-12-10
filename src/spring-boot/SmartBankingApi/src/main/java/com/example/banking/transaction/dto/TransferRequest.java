@@ -25,7 +25,13 @@ public record TransferRequest(
         @Digits(integer = 12, fraction = 2, message = "Amount can have at most 12 digits and 2 decimal places")
         BigDecimal amount) {
 
-    /** Trims the account numbers so stray spaces do not fail the format check. */
+    /**
+     * Trims the account numbers so stray spaces do not fail the format check.
+     *
+     * @param fromAccount source account number as typed
+     * @param toAccount   destination account number as typed
+     * @param amount      amount to transfer
+     */
     public TransferRequest {
         fromAccount = InputNormalizer.trim(fromAccount);
         toAccount = InputNormalizer.trim(toAccount);

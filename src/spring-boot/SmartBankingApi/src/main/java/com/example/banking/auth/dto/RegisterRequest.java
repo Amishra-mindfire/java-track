@@ -55,7 +55,15 @@ public record RegisterRequest(
                 message = "Password must contain an upper-case letter, a lower-case letter, a digit and a symbol")
         String password) {
 
-    /** Normalises the raw text: collapses spaces in the name, lower-cases the email, trims the phone. */
+    /**
+     * Normalises the raw text: collapses spaces in the name, lower-cases the email, trims the phone.
+     *
+     * @param fullName    full name as typed
+     * @param email       email as typed
+     * @param phone       phone number as typed
+     * @param dateOfBirth date of birth
+     * @param password    password as typed (left unchanged)
+     */
     public RegisterRequest {
         fullName = InputNormalizer.collapseSpaces(fullName);
         email = InputNormalizer.trimLower(email);
