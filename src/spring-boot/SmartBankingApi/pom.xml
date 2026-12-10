@@ -59,6 +59,15 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!--
+            Spring AOP with AspectJ annotations, for the aspect that times service calls.
+            Logging itself needs no extra dependency: every starter already brings SLF4J and Logback.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
+        </dependency>
+
         <!-- Health and metrics endpoints; also exposes HikariCP pool metrics. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

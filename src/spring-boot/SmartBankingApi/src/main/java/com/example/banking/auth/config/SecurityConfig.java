@@ -22,9 +22,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import com.example.banking.common.logging.AuthenticatedUserMdcFilter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 /**
@@ -85,7 +87,9 @@ public class SecurityConfig {
                         .accessDeniedHandler(errorHandler))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorHandler)
-                        .accessDeniedHandler(errorHandler));
+                        .accessDeniedHandler(errorHandler))
+                // Once the token is verified, put the user name into the logging context (MDC).
+                .addFilterAfter(new AuthenticatedUserMdcFilter(), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

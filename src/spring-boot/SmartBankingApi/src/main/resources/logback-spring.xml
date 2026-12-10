@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Logging configuration (SLF4J API in the code, Logback underneath).
+
+    The "-spring" suffix lets Spring Boot load this file after its own setup, which enables
+    <springProperty> (read values from application.properties) and <springProfile> (per-profile rules).
+
+    Three destinations (appenders):
+      CONSOLE  - everything at INFO and above, coloured, for development.
+      APP_FILE - same content in logs/banking.log, rolled daily and at 10 MB, kept 30 days.
+      AUDIT    - only the "AUDIT" logger (money movements, logins, freezes) in logs/audit.log,
+                 kept 365 days because audit trails must outlive ordinary logs.
+
+    Every line carries [requestId] [user] from the MDC (filled by RequestLoggingFilter and
+    AuthenticatedUserMdcFilter), so all lines of one HTTP request can be found with one search.
+-->
+<configuration>
+
+    <!-- Spring Boot's defaults: colour converters (%clr) and sensible levels for noisy libraries. -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty name="LOG_DIR" source="banking.logging.dir" defaultValue="logs"/>
+    <springProperty name="APP_NAME" source="spring.application.name" defaultValue="smart-banking-api"/>
+
+    <!-- %X{key:-default} prints an MDC value, or the default when it is not set (e.g. at startup). -->
+    <property name="CONTEXT" value="[%X{requestId:-no-request}] [%X{user:-system}]"/>
+    <property name="FILE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] ${CONTEXT} %logger{36} : %msg%n"/>
+    <property name="CONSOLE_PATTERN"
+              value="%clr(%d{HH:mm:ss.SSS}){faint} %clr(%5level) %clr(${CONTEXT}){magenta} %clr(%-36.36logger{35}){cyan} : %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/banking.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <!-- Old files become banking-2026-12-10.0.log.gz: one per day, a new index past 10 MB. -->
+            <fileNamePattern>${LOG_DIR}/archive/banking-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/audit.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/audit-%d{yyyy-MM-dd}.log.gz</fileNamePattern>
+            <maxHistory>365</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!--
+        The audit logger writes to the audit file AND the normal outputs.
+        additivity="false" stops it from also going through the root logger a second time.
+    -->
+    <logger name="AUDIT" level="INFO" additivity="false">
+        <appender-ref ref="AUDIT_FILE"/>
+        <appender-ref ref="APP_FILE"/>
+        <appender-ref ref="CONSOLE"/>
+    </logger>
+
+    <!-- Development: more detail. Run with: mvnw spring-boot:run -Dspring-boot.run.profiles=dev -->
+    <springProfile name="dev">
+        <!-- Our own DEBUG lines, including the per-call timings from ServiceTimingAspect. -->
+        <logger name="com.example.banking" level="DEBUG"/>
+        <!--
+            Every SQL statement JdbcTemplate runs. Bind parameter values are deliberately NOT logged
+            (org.springframework.jdbc.core.StatementCreatorUtils at TRACE would do it): they include
+            password hashes when a user registers, and those must never reach a log file.
+        -->
+        <logger name="org.springframework.jdbc.core.JdbcTemplate" level="DEBUG"/>
+        <!-- Transaction begin / commit / rollback, to watch @Transactional at work. -->
+        <logger name="org.springframework.jdbc.support.JdbcTransactionManager" level="DEBUG"/>
+    </springProfile>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="APP_FILE"/>
+    </root>
+</configuration>

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.banking.common.logging.AuditLog;
 import com.example.banking.transaction.model.Transaction;
 import com.example.banking.transaction.model.TransactionStatus;
 import com.example.banking.transaction.model.TransactionType;
@@ -23,6 +24,8 @@ import com.example.banking.transaction.repository.TransactionRepository;
  *       rolled back too and lost. {@code REQUIRES_NEW} suspends the outer transaction, runs this
  *       insert in a new one on a second pooled connection, and commits it on its own.</li>
  * </ul>
+ * Each entry is also written to the audit log ({@link AuditLog}) once its transaction commits.
+ * <p>
  * This must be a separate bean: Spring applies {@code @Transactional} through a proxy around the
  * bean, and a call from one method to another inside the same class never passes through that
  * proxy, so {@code REQUIRES_NEW} would silently be ignored.
@@ -53,7 +56,11 @@ public class TransactionRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Transaction recordSuccess(TransactionType type, String from, String to, BigDecimal amount) {
-        return insert(type, from, to, amount, TransactionStatus.SUCCESS, null);
+        Transaction transaction = insert(type, from, to, amount, TransactionStatus.SUCCESS, null);
+        // Written only if the money movement's transaction commits.
+        AuditLog.info("{} {} from={} to={} amount={} status=SUCCESS",
+                type, transaction.transactionId(), from, to, amount);
+        return transaction;
     }
 
     /**
@@ -69,7 +76,11 @@ public class TransactionRecorder {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Transaction recordFailure(TransactionType type, String from, String to, BigDecimal amount, String reason) {
-        return insert(type, from, to, amount, TransactionStatus.FAILED, reason);
+        Transaction transaction = insert(type, from, to, amount, TransactionStatus.FAILED, reason);
+        // Written when this independent transaction commits, i.e. even though the movement rolls back.
+        AuditLog.warn("{} {} from={} to={} amount={} status=FAILED reason=\"{}\"",
+                type, transaction.transactionId(), from, to, amount, reason);
+        return transaction;
     }
 
     /** Shared insert used by both public methods. */

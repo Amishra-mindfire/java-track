@@ -12,6 +12,7 @@ import com.example.banking.auth.dto.TokenResponse;
 import com.example.banking.auth.exception.InvalidCredentialsException;
 import com.example.banking.auth.model.AppUser;
 import com.example.banking.auth.repository.UserRepository;
+import com.example.banking.common.logging.AuditLog;
 import com.example.banking.common.security.Role;
 import com.example.banking.customer.exception.DuplicateCustomerException;
 import com.example.banking.customer.model.Customer;
@@ -65,20 +66,31 @@ public class AuthServiceImpl implements AuthService {
                 request.dateOfBirth());
         userRepository.insert(new AppUser(customer.email(), passwordEncoder.encode(request.password()),
                 Role.CUSTOMER, customer.customerId(), LocalDateTime.now(clock)));
+        AuditLog.info("REGISTER customer={} user={}", customer.customerId(), customer.email());
         return customer;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Deliberately not {@code @Transactional}: it is a single read, and a failed login throws, which
+     * would roll back a transaction and with it the after-commit audit entry for the failure.
+     */
     @Override
-    @Transactional(readOnly = true)
     public TokenResponse login(String email, String password) {
         AppUser user = userRepository.findByUsername(email).orElse(null);
         if (user == null) {
             passwordEncoder.matches(password, dummyHash);
+            // The password is never logged, not even a wrong one: it may be the user's real
+            // password for another site, or this one with a typo.
+            AuditLog.warn("LOGIN_FAILED user={} reason=unknown-user", email);
             throw new InvalidCredentialsException();
         }
         if (!passwordEncoder.matches(password, user.passwordHash())) {
+            AuditLog.warn("LOGIN_FAILED user={} reason=wrong-password", email);
             throw new InvalidCredentialsException();
         }
+        AuditLog.info("LOGIN_SUCCESS user={} role={}", user.username(), user.role());
         return tokenService.issueToken(user);
     }
 }

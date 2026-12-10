@@ -18,6 +18,7 @@ import com.example.banking.account.model.AccountStatus;
 import com.example.banking.account.model.AccountType;
 import com.example.banking.account.repository.AccountRepository;
 import com.example.banking.common.config.BankingProperties;
+import com.example.banking.common.logging.AuditLog;
 import com.example.banking.common.security.Caller;
 import com.example.banking.common.util.Money;
 import com.example.banking.customer.service.CustomerService;
@@ -69,6 +70,8 @@ public class AccountServiceImpl implements AccountService {
         Account account = new Account(accountRepository.nextAccountNumber(), customerId, accountType,
                 BigDecimal.ZERO.setScale(2), AccountStatus.PENDING_INITIAL_DEPOSIT, now, now);
         accountRepository.insert(account);
+        AuditLog.info("ACCOUNT_OPENED account={} customer={} type={}", account.accountNumber(), customerId,
+                accountType);
         return account;
     }
 
@@ -159,6 +162,8 @@ public class AccountServiceImpl implements AccountService {
                 .orElseThrow(() -> new AccountNotFoundException(accountNumber));
         requireStatus(account, from);
         accountRepository.updateStatus(accountNumber, to);
+        // The staff user who did it is in the MDC, so it appears on this line without being passed in.
+        AuditLog.warn("ACCOUNT_STATUS account={} from={} to={}", accountNumber, from, to);
         return accountRepository.findByNumber(accountNumber).orElseThrow();
     }
 

@@ -14,6 +14,7 @@ import com.example.banking.account.model.AccountStatus;
 import com.example.banking.account.service.AccountService;
 import com.example.banking.common.config.BankingProperties;
 import com.example.banking.common.exception.BankingException;
+import com.example.banking.common.logging.AuditLog;
 import com.example.banking.common.security.Caller;
 import com.example.banking.common.util.Money;
 import com.example.banking.transaction.exception.DailyLimitExceededException;
@@ -137,6 +138,7 @@ public class TransactionServiceImpl implements TransactionService {
             accountService.updateBalanceAndStatus(accountNumber, BigDecimal.ZERO.setScale(2), AccountStatus.CLOSED);
             recorder.recordSuccess(TransactionType.CLOSURE_PAYOUT, accountNumber, null, account.balance());
         }
+        AuditLog.info("ACCOUNT_CLOSED account={} payout={}", accountNumber, account.balance());
         return accountService.getAccount(accountNumber);
     }
 
