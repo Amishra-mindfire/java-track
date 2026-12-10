@@ -12,6 +12,9 @@ import com.example.banking.common.security.Caller;
 import com.example.banking.customer.dto.CustomerResponse;
 import com.example.banking.customer.service.CustomerService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * REST endpoints for customer profiles under {@code /api/customers}. Registration lives in
  * {@code AuthController}, because it also creates the login.
@@ -22,6 +25,7 @@ import com.example.banking.customer.service.CustomerService;
  */
 @RestController
 @RequestMapping("/api/customers")
+@Tag(name = "2. Customers", description = "Customer profiles")
 public class CustomerController {
 
     private final CustomerService customerService;
@@ -39,6 +43,7 @@ public class CustomerController {
      */
     @GetMapping("/me")
     @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "Get my profile")
     public CustomerResponse me(Caller caller) {
         return CustomerResponse.from(customerService.getCustomer(caller, caller.customerId()));
     }
@@ -49,6 +54,7 @@ public class CustomerController {
      * @return the profile
      */
     @GetMapping("/{customerId}")
+    @Operation(summary = "Get a customer profile (own profile, or any for staff)")
     public CustomerResponse getCustomer(Caller caller, @PathVariable String customerId) {
         return CustomerResponse.from(customerService.getCustomer(caller, customerId));
     }
@@ -60,6 +66,7 @@ public class CustomerController {
      */
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List all customers (staff only)")
     public List<CustomerResponse> getAllCustomers() {
         return customerService.getAllCustomers().stream().map(CustomerResponse::from).toList();
     }

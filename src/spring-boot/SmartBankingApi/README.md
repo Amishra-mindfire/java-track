@@ -28,6 +28,9 @@ Requires **JDK 17 or later** (Maven is downloaded by the wrapper).
 ./mvnw test                                              # run all tests
 ```
 
+- **Browse the API:** open http://localhost:8080/swagger-ui.html. Run *register*, then *login*, copy
+  the `accessToken`, click **Authorize**, paste it, and every request made from the page carries the
+  token (it is kept across reloads). The raw OpenAPI description is at http://localhost:8080/v3/api-docs.
 - **Try every endpoint:** open `api-requests.http` in IntelliJ IDEA and run the requests from top to
   bottom. Logins save their tokens and new accounts save their numbers for the requests below them.
 - **Staff login:** `admin@smartbank.example` / `Admin@12345`, created at first startup.
@@ -64,7 +67,8 @@ Requires **JDK 17 or later** (Maven is downloaded by the wrapper).
 
 ## API
 
-All endpoints except register, login and health need the header `Authorization: Bearer <token>`.
+All endpoints except register, login, health and the API documentation need the header
+`Authorization: Bearer <token>`. The same list, with request and response schemas, is in Swagger UI.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
@@ -127,7 +131,7 @@ logged for that request.
 | **JWT based security** | `auth/` | Spring Security with the OAuth2 resource server: HS256 tokens issued at login and verified on every request (signature, expiry, issuer); stateless sessions; BCrypt passwords; roles checked with `@PreAuthorize`; ownership checked in the services. |
 | **Logging** | `logback-spring.xml`, `common/logging/` | SLF4J/Logback with console, a rolling application log and a separate audit log; a request ID and the user on every line through the MDC; an AOP aspect timing service calls; audit entries written after commit; no passwords or hashes in any log. |
 | **Exception handling** | `common/exception/`, `*/exception/` | A `BankingException` hierarchy where each exception carries its HTTP status; one `@RestControllerAdvice` turns every error, including security errors, into `ProblemDetail`; unexpected errors are logged but hidden from clients. |
-| **Dependency management** | `pom.xml` | Maven with the Spring Boot parent BOM (no hand-picked versions), starters, correct scopes (`runtime` for the H2 driver, `test` for test libraries) and the Maven wrapper for a reproducible build. |
+| **Dependency management** | `pom.xml` | Maven with the Spring Boot parent BOM (no hand-picked versions, except springdoc, which Boot does not manage and is pinned in one `springdoc.version` property), starters, correct scopes (`runtime` for the H2 driver, `test` for test libraries) and the Maven wrapper for a reproducible build. |
 | **Modular design** | package layout, `package-info.java` | Packages by feature (`auth`, `customer`, `account`, `transaction`, `common`), each with its own layers; modules use each other only through service interfaces, and every dependency points one way. |
 
 ## How the review feedback is addressed
@@ -149,7 +153,7 @@ logged for that request.
 ```
 src/main/java/com/example/banking
 ├── SmartBankingApplication.java
-├── common/          shared: configuration, BankingException and GlobalExceptionHandler,
+├── common/          shared: configuration (incl. OpenAPI), BankingException and GlobalExceptionHandler,
 │                    logging (filters, timing aspect, audit log), Caller, validation, utilities
 ├── auth/            register and login, JWT issuing, Spring Security configuration, app_users
 ├── customer/        customer profiles
@@ -178,10 +182,11 @@ src/main/resources
 | `banking.logging.dir` | `logs` | Folder for the log files |
 | `banking.logging.slow-call-threshold` | `500ms` | Service calls slower than this are logged as warnings |
 | `spring.datasource.hikari.*` | see file | Connection pool sizing and timeouts |
+| `springdoc.swagger-ui.*` | see file | Swagger UI: keep the token across reloads, sort groups, show request times |
 
 ## Tests
 
-42 tests; `./mvnw test` runs them all against an in-memory database (test profile).
+46 tests; `./mvnw test` runs them all against an in-memory database (test profile).
 
 | Test class | Kind | Covers |
 |---|---|---|
@@ -191,4 +196,5 @@ src/main/resources
 | `TransactionManagementTest` | database | Rollback of a failed transfer, failed entries surviving rollback, concurrent withdrawals, the `MANDATORY` guard |
 | `BankingApiTest` | end to end (MockMvc) | Registration, login, JWT rejection, roles, ownership, the full account lifecycle, error responses |
 | `LoggingTest` | end to end | Request IDs, the user in log lines, audit entries, passwords never logged |
+| `OpenApiDocsTest` | end to end | API docs and Swagger UI are public, list every endpoint, show the JWT scheme, hide `Caller` |
 | `SmartBankingApplicationTests` | smoke | The application starts |

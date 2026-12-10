@@ -17,6 +17,8 @@ import com.example.banking.transaction.dto.TransactionResponse;
 import com.example.banking.transaction.dto.TransferRequest;
 import com.example.banking.transaction.service.TransactionService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -36,6 +38,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api")
+@Tag(name = "4. Transactions", description = "Deposits, withdrawals, transfers and history")
 public class TransactionController {
 
     private final TransactionService transactionService;
@@ -55,6 +58,7 @@ public class TransactionController {
      */
     @PostMapping("/accounts/{accountNumber}/initial-deposit")
     @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "Make the initial deposit that activates a pending account (at least the type's minimum balance)")
     public TransactionResponse initialDeposit(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                               @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.makeInitialDeposit(caller, accountNumber, request.amount()));
@@ -68,6 +72,7 @@ public class TransactionController {
      */
     @PostMapping("/accounts/{accountNumber}/deposit")
     @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "Deposit into an active account")
     public TransactionResponse deposit(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                        @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.deposit(caller, accountNumber, request.amount()));
@@ -81,6 +86,7 @@ public class TransactionController {
      */
     @PostMapping("/accounts/{accountNumber}/withdraw")
     @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "Withdraw, keeping the minimum balance and the daily limit")
     public TransactionResponse withdraw(Caller caller, @PathVariable @AccountNumber String accountNumber,
                                         @Valid @RequestBody AmountRequest request) {
         return TransactionResponse.from(transactionService.withdraw(caller, accountNumber, request.amount()));
@@ -93,6 +99,7 @@ public class TransactionController {
      */
     @PostMapping("/transfers")
     @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "Transfer from one of my accounts to any active account")
     public TransactionResponse transfer(Caller caller, @Valid @RequestBody TransferRequest request) {
         return TransactionResponse.from(transactionService.transfer(caller, request.fromAccount(),
                 request.toAccount(), request.amount()));
@@ -104,6 +111,7 @@ public class TransactionController {
      * @return the account's transactions, newest first
      */
     @GetMapping("/accounts/{accountNumber}/transactions")
+    @Operation(summary = "Transaction history, newest first, including failed attempts (owner or staff)")
     public List<TransactionResponse> history(Caller caller, @PathVariable @AccountNumber String accountNumber) {
         return transactionService.getHistory(caller, accountNumber).stream().map(TransactionResponse::from).toList();
     }
