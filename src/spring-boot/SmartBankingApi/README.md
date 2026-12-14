@@ -124,15 +124,15 @@ logged for that request.
 
 | Topic | Where | How |
 |---|---|---|
-| **MVC pattern** | `*/controller`, `*/dto`, `*/service`, `*/model` | Controllers handle HTTP only and call one service method; services hold the rules (model); response DTOs define the JSON (view). |
-| **JDBC** | `*/repository/Jdbc*Repository`, `schema.sql` | `NamedParameterJdbcTemplate` with named parameters (no SQL injection), `RowMapper`s, sequences for IDs, `SELECT ... FOR UPDATE` row locks, and constraints in the schema (unique, foreign key, `CHECK (balance >= 0)`). |
+| **MVC pattern** | `controller/`, `dto/`, `service/`, `model/` | Controllers handle HTTP only and call one service method; services hold the rules (model); response DTOs define the JSON (view). |
+| **JDBC** | `repository/Jdbc*Repository`, `schema.sql` | `NamedParameterJdbcTemplate` with named parameters (no SQL injection), `RowMapper`s, sequences for IDs, `SELECT ... FOR UPDATE` row locks, and constraints in the schema (unique, foreign key, `CHECK (balance >= 0)`). |
 | **Connection pool** | `application.properties`, `ConnectionPoolInfoLogger` | HikariCP with explicit pool size, timeouts, max lifetime and leak detection; settings logged at startup; live usage through Actuator metrics. |
 | **Transaction management** | `TransactionServiceImpl`, `TransactionRecorder`, `AccountServiceImpl` | Every money movement is one `@Transactional` unit; rows are locked in a fixed order to avoid deadlocks; failed attempts are saved with `REQUIRES_NEW` so they survive the rollback; `MANDATORY` guards lock helpers; reads are `readOnly`. |
-| **JWT based security** | `auth/` | Spring Security with the OAuth2 resource server: HS256 tokens issued at login and verified on every request (signature, expiry, issuer); stateless sessions; BCrypt passwords; roles checked with `@PreAuthorize`; ownership checked in the services. |
-| **Logging** | `logback-spring.xml`, `common/logging/` | SLF4J/Logback with console, a rolling application log and a separate audit log; a request ID and the user on every line through the MDC; an AOP aspect timing service calls; audit entries written after commit; no passwords or hashes in any log. |
-| **Exception handling** | `common/exception/`, `*/exception/` | A `BankingException` hierarchy where each exception carries its HTTP status; one `@RestControllerAdvice` turns every error, including security errors, into `ProblemDetail`; unexpected errors are logged but hidden from clients. |
+| **JWT based security** | `config/SecurityConfig`, `service/AuthServiceImpl`, `service/JwtTokenService`, `security/` | Spring Security with the OAuth2 resource server: HS256 tokens issued at login and verified on every request (signature, expiry, issuer); stateless sessions; BCrypt passwords; roles checked with `@PreAuthorize`; ownership checked in the services. |
+| **Logging** | `logback-spring.xml`, `logging/` | SLF4J/Logback with console, a rolling application log and a separate audit log; a request ID and the user on every line through the MDC; an AOP aspect timing service calls; audit entries written after commit; no passwords or hashes in any log. |
+| **Exception handling** | `exception/` | A `BankingException` hierarchy where each exception carries its HTTP status; one `@RestControllerAdvice` turns every error, including security errors, into `ProblemDetail`; unexpected errors are logged but hidden from clients. |
 | **Dependency management** | `pom.xml` | Maven with the Spring Boot parent BOM (no hand-picked versions, except springdoc, which Boot does not manage and is pinned in one `springdoc.version` property), starters, correct scopes (`runtime` for the H2 driver, `test` for test libraries) and the Maven wrapper for a reproducible build. |
-| **Modular design** | package layout, `package-info.java` | Packages by feature (`auth`, `customer`, `account`, `transaction`, `common`), each with its own layers; modules use each other only through service interfaces, and every dependency points one way. |
+| **Modular design** | package layout, `package-info.java` | One package per layer (`controller`, `service`, `repository`, `model`, ...). Dependencies point one way, `controller → service → repository → model`, with no cycles; services are interfaces, so callers depend on contracts, not implementations. |
 
 ## How the review feedback is addressed
 
@@ -143,25 +143,42 @@ logged for that request.
 | 1. "The initial deposit must be at least ₹2,000" | Exact message, using the minimum of the chosen account type. |
 | 1. Generate the number but keep the account pending | Opening an account generates `SB...` and sets `PENDING_INITIAL_DEPOSIT`; only the initial deposit activates it. |
 | 2. Validation in the controller, rules in the service | Bean Validation on request DTOs checks format before the controller runs; every business rule lives in a service. |
-| 3. Documentation and comments | Javadoc on every class and public method, `package-info.java` for every module, comments on configuration, and this README. |
+| 3. Documentation and comments | Javadoc on every class and public method, `package-info.java` for every package, comments on configuration, and this README. |
 | 4. Custom exceptions | `BankingException` and 13 specific subclasses, each mapped to the right HTTP status. |
 | 5. No duplicated blocks | Shared helpers such as `checkDebit`, `attempt`, `ensureMinimumBalance`, `SequenceIdGenerator`, the `@AccountNumber` constraint and `AuditLog`. |
 | 6. Meaningful commits | One commit per stage, each describing what it adds. |
+
+### Second review
+
+| Review point | What was done |
+|---|---|
+| Folder structure hard to traverse (each feature had its own `controller`, `service`, `dto`, ...) | Flattened into one package per layer: all controllers in `controller/`, all services in `service/`, and so on (see below). Files were moved with `git mv`, so their history is kept. |
 
 ## Project structure
 
 ```
 src/main/java/com/example/banking
 ├── SmartBankingApplication.java
-├── common/          shared: configuration (incl. OpenAPI), BankingException and GlobalExceptionHandler,
-│                    logging (filters, timing aspect, audit log), Caller, validation, utilities
-├── auth/            register and login, JWT issuing, Spring Security configuration, app_users
-├── customer/        customer profiles
-├── account/         opening accounts, lifecycle, ownership and locking
-└── transaction/     deposits, withdrawals, transfers, closing and history
+├── controller/   REST endpoints        AuthController, CustomerController, AccountController, TransactionController
+├── dto/          request/response      RegisterRequest, LoginRequest, TokenResponse, CustomerResponse,
+│                 bodies                OpenAccountRequest, AccountResponse, AmountRequest, TransferRequest,
+│                                       TransactionResponse
+├── service/      business rules and    AuthService(Impl), JwtTokenService, CustomerService(Impl),
+│                 transactions          AccountService(Impl), TransactionService(Impl), TransactionRecorder
+├── repository/   JDBC data access      CustomerRepository, AccountRepository, TransactionRepository,
+│                                       UserRepository (+ Jdbc... implementations), SequenceIdGenerator
+├── model/        domain types          Customer, Account, AccountType, AccountStatus, Transaction,
+│                                       TransactionType, TransactionStatus, AppUser, Role
+├── exception/    errors                BankingException and its 13 subclasses, GlobalExceptionHandler
+├── config/       Spring setup          SecurityConfig, SecurityProperties, BankingProperties, OpenApiConfig,
+│                                       WebConfig, ClockConfig, ConnectionPoolInfoLogger, AdminUserInitializer
+├── security/     the current user      Caller, CallerArgumentResolver, JwtClaims, ProblemDetailSecurityHandler
+├── logging/      logs and audit        RequestLoggingFilter, AuthenticatedUserMdcFilter, ServiceTimingAspect,
+│                                       AuditLog, MdcKeys
+├── validation/   shared input rules    AccountNumber, InputNormalizer
+└── util/         helpers               Money
 
-Inside each feature module:
-  controller/  dto/  service/  repository/  model/  exception/
+Dependencies point one way: controller → service → repository → model.
 
 src/main/resources
 ├── application.properties   bank limits, database, connection pool, security, logging

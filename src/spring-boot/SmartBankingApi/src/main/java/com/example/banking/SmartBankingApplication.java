@@ -8,7 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
  * Entry point of the Smart Banking REST API.
  * <p>
  * {@code @SpringBootApplication} turns on component scanning for this package and every
- * sub-package (so each feature module is picked up), and auto-configuration (so adding a
+ * sub-package (so every class in {@code controller}, {@code service}, {@code repository} and the
+ * other layer packages is picked up), and auto-configuration (so adding a
  * starter to the pom is enough to get, for example, a configured connection pool).
  * {@code @ConfigurationPropertiesScan} registers the {@code @ConfigurationProperties} records.
  */

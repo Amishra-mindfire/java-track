@@ -16,16 +16,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.banking.account.model.Account;
-import com.example.banking.account.model.AccountStatus;
-import com.example.banking.account.model.AccountType;
-import com.example.banking.account.repository.AccountRepository;
-import com.example.banking.customer.model.Customer;
-import com.example.banking.customer.repository.CustomerRepository;
-import com.example.banking.transaction.model.Transaction;
-import com.example.banking.transaction.model.TransactionStatus;
-import com.example.banking.transaction.model.TransactionType;
-import com.example.banking.transaction.repository.TransactionRepository;
+import com.example.banking.model.Account;
+import com.example.banking.model.AccountStatus;
+import com.example.banking.model.AccountType;
+import com.example.banking.model.Customer;
+import com.example.banking.model.Transaction;
+import com.example.banking.model.TransactionStatus;
+import com.example.banking.model.TransactionType;
 
 /**
  * Runs the JDBC repositories against a real (in-memory) H2 database to check the SQL itself.
