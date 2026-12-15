@@ -1,0 +1,11 @@
+# QA: a shared test server. Behaves like PROD, but logs more so testers' findings can be investigated.
+logging:
+  level:
+    com.example.leave: DEBUG
+  file:
+    name: ${LOG_FILE:logs/leave-management-api.log}
+
+management:
+  endpoint:
+    health:
+      show-details: never

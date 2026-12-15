@@ -1,0 +1,10 @@
+# DEV: a developer's own machine. Favours detail and quick feedback.
+logging:
+  level:
+    com.example.leave: DEBUG
+
+management:
+  endpoint:
+    health:
+      # Shows each component's state (database, disk space, ...), useful when something will not start.
+      show-details: always

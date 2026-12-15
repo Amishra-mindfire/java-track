@@ -1,8 +1,28 @@
-# Settings shared by every environment.
+# Settings shared by every environment. application-{profile}.yml is loaded on top of this file and
+# wins where both set the same property. Environment variables win over both.
+#
+# Choose the environment with SPRING_PROFILES_ACTIVE=dev, qa or prod.
 spring:
   application:
     name: leave-management-api
+  profiles:
+    # Used only when no profile is chosen, so a developer can start the app without any setup.
+    default: dev
 
 server:
   # The PORT environment variable overrides the default.
   port: ${PORT:8080}
+  # On shutdown, stop accepting requests but let the ones already running finish.
+  shutdown: graceful
+
+# Application settings, bound to AppProperties and validated at startup.
+app:
+  # Decides what "today" is, for example when checking that a leave does not start in the past.
+  time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only the health endpoint is reachable over HTTP; others can reveal internal details.
+        include: health

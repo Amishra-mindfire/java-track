@@ -1,0 +1,18 @@
+# PROD: the live system. Reveals as little as possible and logs only what operations need.
+logging:
+  level:
+    root: WARN
+    com.example.leave: INFO
+  file:
+    name: ${LOG_FILE:logs/leave-management-api.log}
+  logback:
+    rollingpolicy:
+      # A log file is archived at this size, and archives are kept for this many days.
+      max-file-size: 20MB
+      max-history: 30
+
+management:
+  endpoint:
+    health:
+      # Callers see only UP or DOWN, not which database or disk the server uses.
+      show-details: never

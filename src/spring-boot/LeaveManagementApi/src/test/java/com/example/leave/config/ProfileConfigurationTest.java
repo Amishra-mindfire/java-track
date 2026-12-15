@@ -1,0 +1,65 @@
+package com.example.leave.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.core.env.StandardEnvironment;
+
+/**
+ * Tests which settings each profile ends up with. Only the configuration files are loaded, not the
+ * application, so the QA and PROD files can be checked without their servers or credentials.
+ */
+class ProfileConfigurationTest {
+
+    private static final String APP_LOG_LEVEL = "logging.level.com.example.leave";
+    private static final String HEALTH_DETAILS = "management.endpoint.health.show-details";
+
+    @Test
+    void devIsUsedWhenNoProfileIsChosen() {
+        StandardEnvironment environment = load();
+
+        assertThat(environment.getDefaultProfiles()).containsExactly("dev");
+        assertThat(environment.getProperty(APP_LOG_LEVEL)).isEqualTo("DEBUG");
+        assertThat(environment.getProperty(HEALTH_DETAILS)).isEqualTo("always");
+    }
+
+    @Test
+    void prodLogsLessThanQa() {
+        assertThat(load("qa").getProperty(APP_LOG_LEVEL)).isEqualTo("DEBUG");
+        assertThat(load("prod").getProperty(APP_LOG_LEVEL)).isEqualTo("INFO");
+        assertThat(load("prod").getProperty("logging.level.root")).isEqualTo("WARN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"qa", "prod"})
+    void serverProfilesHideHealthDetailsAndLogToAFile(String profile) {
+        StandardEnvironment environment = load(profile);
+
+        assertThat(environment.getProperty(HEALTH_DETAILS)).isEqualTo("never");
+        assertThat(environment.getProperty("logging.file.name")).isNotBlank();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "qa", "prod"})
+    void everyProfileInheritsTheSharedSettings(String profile) {
+        StandardEnvironment environment = load(profile);
+
+        assertThat(environment.getProperty("spring.application.name")).isEqualTo("leave-management-api");
+        assertThat(environment.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
+    }
+
+    /**
+     * Loads application.yml and the files of the given profiles the same way Spring Boot does.
+     *
+     * @param profiles active profiles; none means the default profile applies
+     * @return the resulting settings
+     */
+    private static StandardEnvironment load(String... profiles) {
+        StandardEnvironment environment = new StandardEnvironment();
+        ConfigDataEnvironmentPostProcessor.applyTo(environment, null, null, profiles);
+        return environment;
+    }
+}

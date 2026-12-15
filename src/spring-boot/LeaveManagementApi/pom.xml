@@ -32,6 +32,18 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
+        <!-- Bean Validation: checks configuration at startup now, and request bodies in later stages. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- Health endpoint, so a server or load balancer can tell whether the app is running. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- JUnit 5, Mockito, AssertJ and MockMvc. Test scope keeps them out of the packaged app. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
