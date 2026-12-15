@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        The Spring Boot parent manages the versions of all common libraries, so the dependencies below
+        need no version of their own and are known to work together.
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>leave-management-api</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>Leave Management API</name>
+    <description>REST API for employee leave requests and their approval</description>
+
+    <properties>
+        <java.version>17</java.version>
+    </properties>
+
+    <!-- Each dependency is added in the commit that first uses it, so none is here without a reason. -->
+    <dependencies>
+        <!-- REST layer: Spring MVC, embedded Tomcat and Jackson for JSON. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+
+        <!-- JUnit 5, Mockito, AssertJ and MockMvc. Test scope keeps them out of the packaged app. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Packages the app as one runnable jar and provides the spring-boot:run goal. -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

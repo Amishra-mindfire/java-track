@@ -1,0 +1,22 @@
+### Build output ###
+target/
+
+### Log files ###
+logs/
+
+### Local secrets: credentials come from environment variables and are never committed ###
+.env
+*.env
+
+### IntelliJ IDEA ###
+.idea/
+*.iml
+
+### Eclipse / STS ###
+.classpath
+.factorypath
+.project
+.settings/
+
+### VS Code ###
+.vscode/
