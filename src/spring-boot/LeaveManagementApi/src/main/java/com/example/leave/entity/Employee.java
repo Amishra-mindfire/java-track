@@ -1,0 +1,138 @@
+package com.example.leave.entity;
+
+import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+/**
+ * A person working for the company.
+ * <p>
+ * The manager is also an employee, so the table refers to itself. Login data is in
+ * {@link UserAccount}, which keeps password hashes out of everything that only needs the profile.
+ */
+@Entity
+@Table(name = "employees")
+public class Employee extends BaseEntity {
+
+    @Column(nullable = false, length = 50)
+    private String firstName;
+
+    @Column(nullable = false, length = 50)
+    private String lastName;
+
+    /** Unique, stored in lower case, and also the login name. */
+    @Column(nullable = false, unique = true, length = 254)
+    private String email;
+
+    @Column(nullable = false, length = 50)
+    private String department;
+
+    @Column(nullable = false, length = 100)
+    private String designation;
+
+    @Column(nullable = false)
+    private LocalDate joiningDate;
+
+    /** Stored by name, not by position, so adding or reordering constants cannot corrupt old rows. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private EmployeeStatus status;
+
+    /**
+     * Who approves this employee's leave, or null if an admin does. {@code LAZY} loads the manager
+     * only when used; otherwise each employee would pull in their whole chain of managers.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private Employee manager;
+
+    /** For JPA, which creates the object first and then fills in its fields. */
+    protected Employee() {
+    }
+
+    /**
+     * Creates a new, active employee.
+     *
+     * @param firstName   first name
+     * @param lastName    last name
+     * @param email       unique email in lower case
+     * @param department  department name
+     * @param designation job title
+     * @param joiningDate first working day
+     * @param manager     who approves their leave, or null if an admin does
+     */
+    public Employee(String firstName, String lastName, String email, String department, String designation,
+                    LocalDate joiningDate, Employee manager) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.email = email;
+        this.department = department;
+        this.designation = designation;
+        this.joiningDate = joiningDate;
+        this.manager = manager;
+        this.status = EmployeeStatus.ACTIVE;
+    }
+
+    /**
+     * @return first name
+     */
+    public String getFirstName() {
+        return firstName;
+    }
+
+    /**
+     * @return last name
+     */
+    public String getLastName() {
+        return lastName;
+    }
+
+    /**
+     * @return unique email in lower case, also the login name
+     */
+    public String getEmail() {
+        return email;
+    }
+
+    /**
+     * @return department name
+     */
+    public String getDepartment() {
+        return department;
+    }
+
+    /**
+     * @return job title
+     */
+    public String getDesignation() {
+        return designation;
+    }
+
+    /**
+     * @return first working day
+     */
+    public LocalDate getJoiningDate() {
+        return joiningDate;
+    }
+
+    /**
+     * @return whether the person still works for the company
+     */
+    public EmployeeStatus getStatus() {
+        return status;
+    }
+
+    /**
+     * @return who approves this employee's leave, or null if an admin does
+     */
+    public Employee getManager() {
+        return manager;
+    }
+}
