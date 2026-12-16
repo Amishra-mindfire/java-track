@@ -26,6 +26,12 @@ app:
   # Decides what "today" is, for example when checking that a leave does not start in the past.
   time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
 
+logging:
+  level:
+    # Hibernate would log refused values here, e.g. "Duplicate entry 'asha@example.com'". Nothing is
+    # lost: the exception still reaches GlobalExceptionHandler, which logs it without personal data.
+    org.hibernate.orm.jdbc.error: OFF
+
 management:
   endpoints:
     web:

@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.example.leave.entity.Employee;
@@ -18,6 +21,7 @@ import jakarta.persistence.LockModeType;
  * Tests {@link EmployeeRepository} and the constraints of the {@code employees} table.
  */
 @RepositoryTest
+@ExtendWith(OutputCaptureExtension.class)
 class EmployeeRepositoryTest {
 
     @Autowired
@@ -45,13 +49,15 @@ class EmployeeRepositoryTest {
     }
 
     @Test
-    void twoEmployeesCannotShareAnEmail() {
+    void twoEmployeesCannotShareAnEmail(CapturedOutput output) {
         repository.saveAndFlush(employee("asha@example.com", null));
 
         assertThat(repository.existsByEmail("asha@example.com")).isTrue();
         assertThat(repository.existsByEmail("other@example.com")).isFalse();
         assertThatThrownBy(() -> repository.saveAndFlush(employee("asha@example.com", null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        // Hibernate would otherwise write the refused address to the log.
+        assertThat(output).doesNotContain("asha@example.com");
     }
 
     @Test
