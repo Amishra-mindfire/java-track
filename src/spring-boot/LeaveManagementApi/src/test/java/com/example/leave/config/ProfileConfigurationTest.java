@@ -1,6 +1,7 @@
 package com.example.leave.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,6 +50,27 @@ class ProfileConfigurationTest {
 
         assertThat(environment.getProperty("spring.application.name")).isEqualTo("leave-management-api");
         assertThat(environment.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
+        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "qa", "prod"})
+    void noProfileContainsADatabasePassword(String profile) {
+        assertRequiresVariable(load(profile), "spring.datasource.password", "DB_PASSWORD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"qa", "prod"})
+    void serverProfilesHaveNoDefaultDatabase(String profile) {
+        StandardEnvironment environment = load(profile);
+
+        assertRequiresVariable(environment, "spring.datasource.url", "DB_URL");
+        assertRequiresVariable(environment, "spring.datasource.username", "DB_USERNAME");
+    }
+
+    /** Checks that a setting cannot be read until the environment variable is set, and that the error names it. */
+    private static void assertRequiresVariable(StandardEnvironment environment, String property, String variable) {
+        assertThatThrownBy(() -> environment.getProperty(property)).hasMessageContaining("'" + variable + "'");
     }
 
     /**
@@ -59,6 +81,8 @@ class ProfileConfigurationTest {
      */
     private static StandardEnvironment load(String... profiles) {
         StandardEnvironment environment = new StandardEnvironment();
+        // Ignore this machine's environment variables, so the tests give the same result everywhere.
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
         ConfigDataEnvironmentPostProcessor.applyTo(environment, null, null, profiles);
         return environment;
     }

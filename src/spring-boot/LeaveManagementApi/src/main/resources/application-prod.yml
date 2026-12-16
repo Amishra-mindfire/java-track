@@ -1,4 +1,14 @@
 # PROD: the live system. Reveals as little as possible and logs only what operations need.
+spring:
+  datasource:
+    # No defaults: a server that is missing a setting must not start against the wrong database.
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # Most database connections open at once; further requests wait for a free one.
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+
 logging:
   level:
     root: WARN

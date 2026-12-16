@@ -1,7 +1,17 @@
 # DEV: a developer's own machine. Favours detail and quick feedback.
+spring:
+  datasource:
+    # The database and user created by database/setup.sql.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/leave_management}
+    username: ${DB_USERNAME:leave_app}
+    # No default on purpose: startup stops with a clear message until DB_PASSWORD is set.
+    password: ${DB_PASSWORD}
+
 logging:
   level:
     com.example.leave: DEBUG
+    # Prints each SQL statement. Its parameter values are not logged, as they can be personal data.
+    org.hibernate.SQL: DEBUG
 
 management:
   endpoint:

@@ -1,4 +1,11 @@
 # QA: a shared test server. Behaves like PROD, but logs more so testers' findings can be investigated.
+spring:
+  datasource:
+    # No defaults: a server that is missing a setting must not start against the wrong database.
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
 logging:
   level:
     com.example.leave: DEBUG

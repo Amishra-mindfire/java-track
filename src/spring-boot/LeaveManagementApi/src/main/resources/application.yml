@@ -8,6 +8,12 @@ spring:
   profiles:
     # Used only when no profile is chosen, so a developer can start the app without any setup.
     default: dev
+  jpa:
+    hibernate:
+      # Flyway owns the tables. Hibernate only checks at startup that the entities match them.
+      ddl-auto: validate
+    # Close the database session when the service returns, so no query can run while JSON is written.
+    open-in-view: false
 
 server:
   # The PORT environment variable overrides the default.

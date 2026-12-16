@@ -1,0 +1,11 @@
+# TEST: used by the automated tests only. The tables come from the same Flyway migrations as on MySQL.
+spring:
+  datasource:
+    # MODE=MySQL makes H2 accept MySQL's syntax; the other two make names behave as on MySQL.
+    url: jdbc:h2:mem:leave_management;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  test:
+    database:
+      # Repository tests must use the database above, not a plain H2 without MySQL mode.
+      replace: none
