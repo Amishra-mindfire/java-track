@@ -27,6 +27,9 @@ app:
   time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
 
 logging:
+  pattern:
+    # Adds the request ID, set by RequestLoggingFilter, to every log line; "-" outside a request.
+    correlation: "[%X{requestId:--}] "
   level:
     # Hibernate would log refused values here, e.g. "Duplicate entry 'asha@example.com'". Nothing is
     # lost: the exception still reaches GlobalExceptionHandler, which logs it without personal data.
