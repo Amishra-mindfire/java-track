@@ -70,6 +70,24 @@ public class Employee extends BaseEntity {
      */
     public Employee(String firstName, String lastName, String email, String department, String designation,
                     LocalDate joiningDate, Employee manager) {
+        update(firstName, lastName, email, department, designation, joiningDate, manager);
+        this.status = EmployeeStatus.ACTIVE;
+    }
+
+    /**
+     * Replaces all details except the status. There is one method instead of a setter per field, so an
+     * employee never exists with only half of a change. It is final because the constructor calls it.
+     *
+     * @param firstName   first name
+     * @param lastName    last name
+     * @param email       unique email in lower case
+     * @param department  department name
+     * @param designation job title
+     * @param joiningDate first working day
+     * @param manager     who approves their leave, or null if an admin does
+     */
+    public final void update(String firstName, String lastName, String email, String department,
+                             String designation, LocalDate joiningDate, Employee manager) {
         this.firstName = firstName;
         this.lastName = lastName;
         this.email = email;
@@ -77,7 +95,27 @@ public class Employee extends BaseEntity {
         this.designation = designation;
         this.joiningDate = joiningDate;
         this.manager = manager;
-        this.status = EmployeeStatus.ACTIVE;
+    }
+
+    /**
+     * Marks the employee as having left the company.
+     */
+    public void deactivate() {
+        this.status = EmployeeStatus.INACTIVE;
+    }
+
+    /**
+     * @return whether the person still works for the company
+     */
+    public boolean isActive() {
+        return status == EmployeeStatus.ACTIVE;
+    }
+
+    /**
+     * @return first and last name
+     */
+    public String getFullName() {
+        return firstName + " " + lastName;
     }
 
     /**
@@ -123,7 +161,7 @@ public class Employee extends BaseEntity {
     }
 
     /**
-     * @return whether the person still works for the company
+     * @return the employment status
      */
     public EmployeeStatus getStatus() {
         return status;
