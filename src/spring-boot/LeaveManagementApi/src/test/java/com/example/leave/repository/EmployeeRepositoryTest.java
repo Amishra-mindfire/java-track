@@ -4,6 +4,10 @@ import static com.example.leave.repository.TestData.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
+import java.util.List;
+
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,7 +15,11 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
+import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
 
@@ -23,6 +31,8 @@ import jakarta.persistence.LockModeType;
 @RepositoryTest
 @ExtendWith(OutputCaptureExtension.class)
 class EmployeeRepositoryTest {
+
+    private static final LocalDate JOINED = LocalDate.of(2024, 4, 1);
 
     @Autowired
     private EmployeeRepository repository;
@@ -68,6 +78,48 @@ class EmployeeRepositoryTest {
         assertThat(repository.existsByManagerIdAndStatus(manager.getId(), EmployeeStatus.ACTIVE)).isTrue();
         assertThat(repository.existsByManagerIdAndStatus(manager.getId(), EmployeeStatus.INACTIVE)).isFalse();
         assertThat(repository.existsByManagerIdAndStatus(report.getId(), EmployeeStatus.ACTIVE)).isFalse();
+    }
+
+    @Test
+    void filtersCanBeCombined() {
+        Employee manager = repository.save(new Employee("Meera", "Iyer", "meera@example.com", "Engineering",
+                "Lead", JOINED, null));
+        Employee asha = repository.save(new Employee("Asha", "Rao", "asha_rao@example.com", "Engineering",
+                "Developer", JOINED, manager));
+        Employee ravi = repository.save(new Employee("Ravi", "Das", "ravi@example.com", "Sales",
+                "Analyst", JOINED, manager));
+        ravi.deactivate();
+
+        assertThat(find(new EmployeeFilter(null, null, null, null))).containsExactlyInAnyOrder(manager, asha, ravi);
+        assertThat(find(new EmployeeFilter("Engineering", null, null, null))).containsExactlyInAnyOrder(manager, asha);
+        assertThat(find(new EmployeeFilter(null, EmployeeStatus.INACTIVE, null, null))).containsExactly(ravi);
+        assertThat(find(new EmployeeFilter(null, EmployeeStatus.ACTIVE, manager.getId(), null))).containsExactly(asha);
+        assertThat(find(new EmployeeFilter(null, null, null, "ASHA RA"))).containsExactly(asha);
+        assertThat(find(new EmployeeFilter(null, null, null, "ravi@"))).containsExactly(ravi);
+        // _ and % are searched for literally and do not match everything.
+        assertThat(find(new EmployeeFilter(null, null, null, "_"))).containsExactly(asha);
+        assertThat(find(new EmployeeFilter(null, null, null, "%"))).isEmpty();
+    }
+
+    @Test
+    void aPageIsSortedAndAlreadyContainsTheManagers() {
+        Employee manager = repository.save(employee("manager@example.com", null));
+        repository.save(employee("b@example.com", manager));
+        repository.save(employee("a@example.com", manager));
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<Employee> page = repository.findAll(
+                EmployeeSpecifications.matching(new EmployeeFilter(null, null, manager.getId(), null)),
+                PageRequest.of(0, 1, Sort.by("email")));
+
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(Employee::getEmail).containsExactly("a@example.com");
+        assertThat(Hibernate.isInitialized(page.getContent().get(0).getManager())).isTrue();
+    }
+
+    private List<Employee> find(EmployeeFilter filter) {
+        return repository.findAll(EmployeeSpecifications.matching(filter));
     }
 
     @Test
