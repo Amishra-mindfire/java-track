@@ -1,6 +1,7 @@
 package com.example.leave.service;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -18,6 +19,8 @@ import com.example.leave.dto.EmployeeResponse;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.LeaveRequest;
+import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.Role;
 import com.example.leave.entity.UserAccount;
 import com.example.leave.exception.BusinessRuleException;
@@ -27,6 +30,7 @@ import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.mapper.EmployeeMapper;
 import com.example.leave.repository.EmployeeRepository;
 import com.example.leave.repository.EmployeeSpecifications;
+import com.example.leave.repository.LeaveRequestRepository;
 import com.example.leave.repository.UserAccountRepository;
 import com.example.leave.security.AuthenticatedUser;
 
@@ -46,19 +50,23 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final UserAccountRepository userAccountRepository;
     private final EmployeeMapper employeeMapper;
     private final PasswordEncoder passwordEncoder;
+    private final LeaveRequestRepository leaveRequestRepository;
 
     /**
-     * @param employeeRepository    employees
-     * @param userAccountRepository logins
-     * @param employeeMapper        conversion to and from DTOs
-     * @param passwordEncoder       hashes the first password
+     * @param employeeRepository     employees
+     * @param userAccountRepository  logins
+     * @param employeeMapper         conversion to and from DTOs
+     * @param passwordEncoder        hashes the first password
+     * @param leaveRequestRepository leave requests, cancelled when someone leaves
      */
     public EmployeeServiceImpl(EmployeeRepository employeeRepository, UserAccountRepository userAccountRepository,
-                               EmployeeMapper employeeMapper, PasswordEncoder passwordEncoder) {
+                               EmployeeMapper employeeMapper, PasswordEncoder passwordEncoder,
+                               LeaveRequestRepository leaveRequestRepository) {
         this.employeeRepository = employeeRepository;
         this.userAccountRepository = userAccountRepository;
         this.employeeMapper = employeeMapper;
         this.passwordEncoder = passwordEncoder;
+        this.leaveRequestRepository = leaveRequestRepository;
     }
 
     @Override
@@ -148,7 +156,10 @@ public class EmployeeServiceImpl implements EmployeeService {
                     "This employee still manages others. Assign them to a different manager first.");
         }
         employee.deactivate();
-        log.info("Employee {} deactivated", id);
+        // Nobody would decide on these any more, and they would hold days of a balance no one can use.
+        List<LeaveRequest> pending = leaveRequestRepository.findByEmployeeIdAndStatus(id, LeaveStatus.PENDING);
+        pending.forEach(LeaveRequest::cancel);
+        log.info("Employee {} deactivated; {} pending leave requests cancelled", id, pending.size());
     }
 
     private Employee findEmployee(Long id) {

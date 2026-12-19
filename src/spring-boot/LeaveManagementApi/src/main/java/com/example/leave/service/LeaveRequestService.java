@@ -13,7 +13,7 @@ import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.security.AuthenticatedUser;
 
 /**
- * Leave requests: applying, viewing, changing and deleting them.
+ * Leave requests: applying, viewing, changing and deleting them, and the approval workflow.
  */
 public interface LeaveRequestService {
 
@@ -70,4 +70,41 @@ public interface LeaveRequestService {
      * @throws ConflictException  if it is no longer pending
      */
     void delete(Long id, AuthenticatedUser user);
+
+    /**
+     * Approves a pending request and takes its days from the balance, both or neither.
+     *
+     * @param id      request ID
+     * @param comment optional note for the employee
+     * @param user    the logged-in manager or administrator
+     * @return the approved request
+     * @throws ForbiddenException unless the user is the employee's manager or an administrator, and not
+     *                            the employee
+     * @throws ConflictException  if the request is no longer pending
+     */
+    LeaveRequestResponse approve(Long id, String comment, AuthenticatedUser user);
+
+    /**
+     * Rejects a pending request. The balance is unchanged.
+     *
+     * @param id      request ID
+     * @param comment why
+     * @param user    the logged-in manager or administrator
+     * @return the rejected request
+     * @throws ForbiddenException as for approving
+     * @throws ConflictException  if the request is no longer pending
+     */
+    LeaveRequestResponse reject(Long id, String comment, AuthenticatedUser user);
+
+    /**
+     * Withdraws the user's own request. A pending one is simply cancelled; approved leave that has not
+     * started yet gives its days back.
+     *
+     * @param id   request ID
+     * @param user the logged-in user
+     * @return the cancelled request
+     * @throws ForbiddenException if it is someone else's request
+     * @throws ConflictException  if it was rejected or cancelled, or the approved leave has started
+     */
+    LeaveRequestResponse cancel(Long id, AuthenticatedUser user);
 }

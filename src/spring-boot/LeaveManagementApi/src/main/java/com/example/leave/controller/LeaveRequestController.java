@@ -10,6 +10,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,10 +23,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.example.leave.dto.DecisionRequest;
 import com.example.leave.dto.LeaveRequestFilter;
 import com.example.leave.dto.LeaveRequestRequest;
 import com.example.leave.dto.LeaveRequestResponse;
 import com.example.leave.dto.PageResponse;
+import com.example.leave.dto.RejectionRequest;
 import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.LeaveType;
 import com.example.leave.exception.InvalidRequestException;
@@ -36,8 +39,8 @@ import com.example.leave.validation.SortValidator;
 import jakarta.validation.Valid;
 
 /**
- * Endpoints for leave requests. Every role can use them; the service decides whose requests a user may
- * see or change.
+ * Endpoints for leave requests and their approval. Every role can apply; approving and rejecting need
+ * the MANAGER or ADMIN role. The service decides whose requests a user may see, change or decide on.
  */
 @RestController
 @RequestMapping("/api/leave-requests")
@@ -135,5 +138,48 @@ public class LeaveRequestController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id, AuthenticatedUser user) {
         leaveRequestService.delete(id, user);
+    }
+
+    /**
+     * Approves a request. Only for the employee's manager or an administrator.
+     *
+     * @param id      request ID
+     * @param request optional comment; the body may be left out
+     * @param user    the logged-in user
+     * @return the approved request
+     */
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
+    public LeaveRequestResponse approve(@PathVariable Long id,
+                                        @Valid @RequestBody(required = false) DecisionRequest request,
+                                        AuthenticatedUser user) {
+        return leaveRequestService.approve(id, request == null ? null : request.comment(), user);
+    }
+
+    /**
+     * Rejects a request with a reason. Only for the employee's manager or an administrator.
+     *
+     * @param id      request ID
+     * @param request the reason
+     * @param user    the logged-in user
+     * @return the rejected request
+     */
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
+    public LeaveRequestResponse reject(@PathVariable Long id, @Valid @RequestBody RejectionRequest request,
+                                       AuthenticatedUser user) {
+        return leaveRequestService.reject(id, request.comment(), user);
+    }
+
+    /**
+     * Cancels the user's own pending request, or approved leave that has not started.
+     *
+     * @param id   request ID
+     * @param user the logged-in user
+     * @return the cancelled request
+     */
+    @PostMapping("/{id}/cancel")
+    public LeaveRequestResponse cancel(@PathVariable Long id, AuthenticatedUser user) {
+        return leaveRequestService.cancel(id, user);
     }
 }

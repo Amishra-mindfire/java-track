@@ -2,6 +2,8 @@ package com.example.leave.repository;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,12 +11,15 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.leave.entity.LeaveRequest;
 import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.LeaveType;
+
+import jakarta.persistence.LockModeType;
 
 /**
  * Reads and writes {@link LeaveRequest} rows.
@@ -33,6 +38,34 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     @Override
     @EntityGraph(attributePaths = {"employee", "decidedBy"})
     Page<LeaveRequest> findAll(Specification<LeaveRequest> condition, Pageable pageable);
+
+    /**
+     * Finds out whose request it is, so that employee can be locked before the request is read.
+     *
+     * @param id request ID
+     * @return the employee's ID, or empty if there is no such request
+     */
+    @Query("SELECT r.employee.id FROM LeaveRequest r WHERE r.id = :id")
+    Optional<Long> findEmployeeIdById(@Param("id") Long id);
+
+    /**
+     * Loads a request and locks its row until the transaction ends. A locking read always returns the
+     * latest saved version, even where MySQL would otherwise show the state from the start of the
+     * transaction.
+     *
+     * @param id request ID
+     * @return the locked request, or empty if there is none
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM LeaveRequest r WHERE r.id = :id")
+    Optional<LeaveRequest> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * @param employeeId whose requests
+     * @param status     which status
+     * @return the employee's requests with that status
+     */
+    List<LeaveRequest> findByEmployeeIdAndStatus(Long employeeId, LeaveStatus status);
 
     /**
      * Tells whether an employee already has a request covering any day of a period. Two periods

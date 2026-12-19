@@ -82,8 +82,8 @@ public interface EmployeeService {
     EmployeeResponse changeRole(Long id, Role role, AuthenticatedUser user);
 
     /**
-     * Marks an employee as having left. The row is kept, because leave history refers to it. Doing it
-     * again has no effect.
+     * Marks an employee as having left and cancels their pending leave requests. The row is kept, because
+     * leave history refers to it. Doing it again has no effect.
      *
      * @param id   employee ID
      * @param user the logged-in administrator

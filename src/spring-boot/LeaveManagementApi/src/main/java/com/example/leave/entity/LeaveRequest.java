@@ -103,6 +103,46 @@ public class LeaveRequest extends BaseEntity {
     }
 
     /**
+     * Records an approval.
+     *
+     * @param decider the manager or administrator
+     * @param comment their note, or null
+     * @param at      when
+     */
+    public void approve(Employee decider, String comment, LocalDateTime at) {
+        decide(LeaveStatus.APPROVED, decider, comment, at);
+    }
+
+    /**
+     * Records a rejection.
+     *
+     * @param decider the manager or administrator
+     * @param comment why
+     * @param at      when
+     */
+    public void reject(Employee decider, String comment, LocalDateTime at) {
+        decide(LeaveStatus.REJECTED, decider, comment, at);
+    }
+
+    /**
+     * Withdraws a pending or approved request. Who decided it, if anyone, is kept.
+     */
+    public void cancel() {
+        if (status != LeaveStatus.PENDING && status != LeaveStatus.APPROVED) {
+            throw new IllegalStateException("Leave request " + getId() + " is " + status + " and cannot be cancelled");
+        }
+        status = LeaveStatus.CANCELLED;
+    }
+
+    private void decide(LeaveStatus decision, Employee decider, String comment, LocalDateTime at) {
+        requirePending();
+        this.status = decision;
+        this.decidedBy = decider;
+        this.decisionComment = comment;
+        this.decidedAt = at;
+    }
+
+    /**
      * @return whether the request is still waiting for a decision
      */
     public boolean isPending() {

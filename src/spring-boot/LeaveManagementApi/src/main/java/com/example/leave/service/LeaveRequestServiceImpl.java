@@ -2,6 +2,7 @@ package com.example.leave.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -114,6 +115,48 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         log.info("Leave request {} deleted", id);
     }
 
+    @Override
+    @Transactional
+    public LeaveRequestResponse approve(Long id, String comment, AuthenticatedUser user) {
+        LeaveRequest leave = findPendingRequestToDecide(id, user);
+        // Both changes are in this transaction: if taking the days fails, the request stays pending.
+        balanceService.deduct(leave.getEmployee(), leave.getLeaveType(), leave.getStartDate().getYear(),
+                leave.getWorkingDays());
+        leave.approve(employeeRepository.getReferenceById(user.employeeId()), comment, LocalDateTime.now(clock));
+        log.info("Leave request {} approved by employee {}", id, user.employeeId());
+        return mapper.toResponse(leave);
+    }
+
+    @Override
+    @Transactional
+    public LeaveRequestResponse reject(Long id, String comment, AuthenticatedUser user) {
+        LeaveRequest leave = findPendingRequestToDecide(id, user);
+        leave.reject(employeeRepository.getReferenceById(user.employeeId()), comment, LocalDateTime.now(clock));
+        log.info("Leave request {} rejected by employee {}", id, user.employeeId());
+        return mapper.toResponse(leave);
+    }
+
+    @Override
+    @Transactional
+    public LeaveRequestResponse cancel(Long id, AuthenticatedUser user) {
+        LeaveRequest leave = lockRequest(id);
+        if (!AccessRules.isSelf(user, leave.getEmployee())) {
+            throw new ForbiddenException("Only the employee who applied can cancel a request.");
+        }
+        if (leave.getStatus() == LeaveStatus.APPROVED) {
+            if (!leave.getStartDate().isAfter(LocalDate.now(clock))) {
+                throw new ConflictException("Leave that has already started cannot be cancelled.");
+            }
+            balanceService.restore(leave.getEmployee(), leave.getLeaveType(), leave.getStartDate().getYear(),
+                    leave.getWorkingDays());
+        } else if (!leave.isPending()) {
+            throw new ConflictException("This request is " + leave.getStatus() + " and cannot be cancelled.");
+        }
+        leave.cancel();
+        log.info("Leave request {} cancelled", id);
+        return mapper.toResponse(leave);
+    }
+
     /**
      * Checks everything that applying and changing have in common.
      *
@@ -148,18 +191,43 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         return days;
     }
 
-    /** Loads a request that belongs to the user and is pending, holding the employee's lock. */
+    /** Loads a request that belongs to the user and is pending, holding the locks. */
     private LeaveRequest findOwnPendingRequest(Long id, AuthenticatedUser user, String action) {
-        LeaveRequest leave = findRequest(id);
+        LeaveRequest leave = lockRequest(id);
         if (!AccessRules.isSelf(user, leave.getEmployee())) {
             throw new ForbiddenException("Only the employee who applied can change or delete a request.");
         }
-        lockEmployee(user.employeeId());
         if (!leave.isPending()) {
             throw new ConflictException("Only a pending request can be " + action + ". This one is "
                     + leave.getStatus() + ".");
         }
         return leave;
+    }
+
+    /** Loads a pending request that the user may decide on, holding the locks. */
+    private LeaveRequest findPendingRequestToDecide(Long id, AuthenticatedUser user) {
+        LeaveRequest leave = lockRequest(id);
+        if (!AccessRules.canDecide(user, leave.getEmployee())) {
+            throw new ForbiddenException("Only the employee's manager or an administrator can decide, "
+                    + "and never on their own leave.");
+        }
+        if (!leave.isPending()) {
+            throw new ConflictException("This request has already been decided: it is " + leave.getStatus() + ".");
+        }
+        return leave;
+    }
+
+    /**
+     * Locks the employee first, as every other change does, so locks are always taken in the same order
+     * and two transactions cannot wait for each other forever. The request is then read with a lock too,
+     * which returns its latest saved state.
+     */
+    private LeaveRequest lockRequest(Long id) {
+        Long employeeId = requestRepository.findEmployeeIdById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Leave request", id));
+        lockEmployee(employeeId);
+        return requestRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Leave request", id));
     }
 
     private LeaveRequest findRequest(Long id) {

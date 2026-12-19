@@ -159,7 +159,7 @@ class LeaveRequestServiceImplTest {
 
     @Test
     void updateChangesAPendingRequestWithoutClashingWithItself() {
-        when(requestRepository.findById(30L)).thenReturn(Optional.of(pending()));
+        givenLocked(pending());
 
         LeaveRequestResponse updated = service.update(30L, request(MONDAY, MONDAY.plusDays(1)), ASHA);
 
@@ -171,7 +171,7 @@ class LeaveRequestServiceImplTest {
 
     @Test
     void onlyTheEmployeeCanChangeOrDeleteTheirRequest() {
-        when(requestRepository.findById(30L)).thenReturn(Optional.of(pending()));
+        givenLocked(pending());
         AuthenticatedUser admin = new AuthenticatedUser(1L, Role.ADMIN);
 
         assertThatThrownBy(() -> service.update(30L, request(MONDAY, FRIDAY), admin))
@@ -184,7 +184,7 @@ class LeaveRequestServiceImplTest {
     void aDecidedRequestCannotBeChangedOrDeleted() {
         LeaveRequest rejected = pending();
         ReflectionTestUtils.setField(rejected, "status", LeaveStatus.REJECTED);
-        when(requestRepository.findById(30L)).thenReturn(Optional.of(rejected));
+        givenLocked(rejected);
 
         assertThatThrownBy(() -> service.update(30L, request(MONDAY, FRIDAY), ASHA))
                 .isInstanceOf(ConflictException.class).hasMessageContaining("This one is REJECTED");
@@ -195,14 +195,104 @@ class LeaveRequestServiceImplTest {
     @Test
     void deleteRemovesAPendingRequest() {
         LeaveRequest pending = pending();
-        when(requestRepository.findById(30L)).thenReturn(Optional.of(pending));
+        givenLocked(pending);
 
         service.delete(30L, ASHA);
 
         verify(requestRepository).delete(pending);
     }
 
+    // ------------------------------------------------------------------ approve, reject, cancel
+
+    @Test
+    void approvalTakesTheDaysAndRecordsTheDecision() {
+        LeaveRequest pending = pending();
+        givenLocked(pending);
+        when(employeeRepository.getReferenceById(1L)).thenReturn(withId(new Employee("Meera", "Iyer",
+                "meera@example.com", "Engineering", "Lead", LocalDate.of(2020, 1, 1), null), 1L));
+
+        LeaveRequestResponse approved = service.approve(30L, "Enjoy", new AuthenticatedUser(1L, Role.ADMIN));
+
+        assertThat(approved.status()).isEqualTo(LeaveStatus.APPROVED);
+        assertThat(approved.decidedBy().name()).isEqualTo("Meera Iyer");
+        assertThat(approved.decisionComment()).isEqualTo("Enjoy");
+        assertThat(approved.decidedAt()).isEqualTo(LocalDate.of(2027, 3, 1).atTime(11, 30));
+        verify(balanceService).deduct(asha, LeaveType.CASUAL, 2027, 5);
+    }
+
+    @Test
+    void theEmployeesManagerCanDecideButNotAnotherManager() {
+        asha = withId(new Employee("Asha", "Rao", "asha@example.com", "Engineering", "Developer",
+                LocalDate.of(2024, 4, 1), withId(new Employee("Meera", "Iyer", "meera@example.com", "Engineering",
+                        "Lead", LocalDate.of(2020, 1, 1), null), 1L)), 5L);
+        givenLocked(pending());
+
+        assertThatThrownBy(() -> service.reject(30L, "No", new AuthenticatedUser(2L, Role.MANAGER)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(service.reject(30L, "Busy week", new AuthenticatedUser(1L, Role.MANAGER)).status())
+                .isEqualTo(LeaveStatus.REJECTED);
+        verify(balanceService, never()).deduct(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void nobodyDecidesOnTheirOwnLeaveNotEvenAnAdministrator() {
+        givenLocked(pending());
+
+        assertThatThrownBy(() -> service.approve(30L, null, new AuthenticatedUser(5L, Role.ADMIN)))
+                .isInstanceOf(ForbiddenException.class);
+        verify(balanceService, never()).deduct(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void aRequestIsDecidedOnlyOnce() {
+        LeaveRequest approved = pending();
+        ReflectionTestUtils.setField(approved, "status", LeaveStatus.APPROVED);
+        givenLocked(approved);
+
+        assertThatThrownBy(() -> service.approve(30L, null, new AuthenticatedUser(1L, Role.ADMIN)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already been decided");
+        verify(balanceService, never()).deduct(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void cancellingApprovedLeaveBeforeItStartsGivesTheDaysBack() {
+        LeaveRequest approved = pending();
+        ReflectionTestUtils.setField(approved, "status", LeaveStatus.APPROVED);
+        givenLocked(approved);
+
+        assertThat(service.cancel(30L, ASHA).status()).isEqualTo(LeaveStatus.CANCELLED);
+        verify(balanceService).restore(asha, LeaveType.CASUAL, 2027, 5);
+    }
+
+    @Test
+    void cancellingAPendingRequestGivesNothingBack() {
+        givenLocked(pending());
+
+        assertThat(service.cancel(30L, ASHA).status()).isEqualTo(LeaveStatus.CANCELLED);
+        verify(balanceService, never()).restore(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void approvedLeaveThatHasStartedCannotBeCancelled() {
+        LeaveRequest started = withId(new LeaveRequest(asha, LeaveType.CASUAL, LocalDate.of(2027, 3, 1),
+                LocalDate.of(2027, 3, 2), 2, "Trip"), 30L);
+        ReflectionTestUtils.setField(started, "status", LeaveStatus.APPROVED);
+        givenLocked(started);
+
+        assertThatThrownBy(() -> service.cancel(30L, ASHA)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.cancel(30L, new AuthenticatedUser(1L, Role.ADMIN)))
+                .isInstanceOf(ForbiddenException.class);
+        verify(balanceService, never()).restore(any(), any(), anyInt(), anyInt());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** Answers the two queries that lock a request: whose it is, then the request itself. */
+    private void givenLocked(LeaveRequest request) {
+        ReflectionTestUtils.setField(request, "employee", asha);
+        when(requestRepository.findEmployeeIdById(30L)).thenReturn(Optional.of(5L));
+        when(requestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(request));
+    }
 
     private LeaveRequest pending() {
         return withId(new LeaveRequest(asha, LeaveType.CASUAL, MONDAY, FRIDAY, 5, "Family function"), 30L);

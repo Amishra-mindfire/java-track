@@ -33,6 +33,9 @@ import com.example.leave.dto.EmployeeSummary;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.LeaveRequest;
+import com.example.leave.entity.LeaveStatus;
+import com.example.leave.entity.LeaveType;
 import com.example.leave.entity.Role;
 import com.example.leave.entity.UserAccount;
 import com.example.leave.exception.BusinessRuleException;
@@ -41,6 +44,7 @@ import com.example.leave.exception.ForbiddenException;
 import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.mapper.EmployeeMapper;
 import com.example.leave.repository.EmployeeRepository;
+import com.example.leave.repository.LeaveRequestRepository;
 import com.example.leave.repository.UserAccountRepository;
 import com.example.leave.security.AuthenticatedUser;
 
@@ -65,6 +69,9 @@ class EmployeeServiceImplTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private LeaveRequestRepository leaveRequestRepository;
 
     @Spy
     private EmployeeMapper employeeMapper = new EmployeeMapper();
@@ -287,6 +294,19 @@ class EmployeeServiceImplTest {
         service.deactivate(5L, ADMIN);
 
         assertThat(employee.getStatus()).isEqualTo(EmployeeStatus.INACTIVE);
+    }
+
+    @Test
+    void deactivateCancelsPendingLeave() {
+        Employee employee = employee(5L, null);
+        LeaveRequest pending = new LeaveRequest(employee, LeaveType.CASUAL, JOINED.plusYears(3),
+                JOINED.plusYears(3), 1, "Trip");
+        when(employeeRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(employee));
+        when(leaveRequestRepository.findByEmployeeIdAndStatus(5L, LeaveStatus.PENDING)).thenReturn(List.of(pending));
+
+        service.deactivate(5L, ADMIN);
+
+        assertThat(pending.getStatus()).isEqualTo(LeaveStatus.CANCELLED);
     }
 
     @Test

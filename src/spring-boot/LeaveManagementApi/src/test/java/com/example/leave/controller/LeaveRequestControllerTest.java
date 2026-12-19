@@ -127,6 +127,41 @@ class LeaveRequestControllerTest {
         verify(service).delete(30L, ASHA);
     }
 
+    @Test
+    void approveWorksWithOrWithoutABody() throws Exception {
+        when(service.approve(any(), any(), any())).thenReturn(PENDING);
+        AuthenticatedUser meera = new AuthenticatedUser(1L, Role.MANAGER);
+
+        mvc.perform(post("/api/leave-requests/30/approve").with(tokens.as(1L, Role.MANAGER)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/leave-requests/30/approve").with(tokens.as(1L, Role.MANAGER))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"comment\": \" Enjoy \"}"))
+                .andExpect(status().isOk());
+
+        verify(service).approve(30L, null, meera);
+        verify(service).approve(30L, "Enjoy", meera);
+    }
+
+    @Test
+    void rejectNeedsAReasonAndEmployeesCannotDecide() throws Exception {
+        mvc.perform(post("/api/leave-requests/30/reject").with(tokens.as(1L, Role.MANAGER))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"comment\": \" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.comment").value("A reason is required to reject a request"));
+        mvc.perform(post("/api/leave-requests/30/approve").with(asAsha())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/leave-requests/30/reject").with(asAsha()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\": \"No\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void anyRoleCanCancel() throws Exception {
+        when(service.cancel(30L, ASHA)).thenReturn(PENDING);
+
+        mvc.perform(post("/api/leave-requests/30/cancel").with(asAsha())).andExpect(status().isOk());
+    }
+
     private RequestPostProcessor asAsha() {
         return tokens.as(5L, Role.EMPLOYEE);
     }
