@@ -79,10 +79,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     public EmployeeResponse get(Long id, AuthenticatedUser user) {
         Employee employee = findEmployee(id);
-        boolean allowed = user.isAdmin()
-                || employee.getId().equals(user.employeeId())
-                || (employee.getManager() != null && employee.getManager().getId().equals(user.employeeId()));
-        if (!allowed) {
+        if (!AccessRules.canView(user, employee)) {
             throw new ForbiddenException("You can see only your own details and those of your team.");
         }
         return employeeMapper.toResponse(employee);

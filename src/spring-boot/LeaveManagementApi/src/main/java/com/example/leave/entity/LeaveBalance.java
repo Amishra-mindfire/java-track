@@ -92,6 +92,32 @@ public class LeaveBalance extends BaseEntity {
     }
 
     /**
+     * Takes days when leave is approved.
+     *
+     * @param days days to take
+     * @throws IllegalStateException if fewer days remain; the service checks this first, so it means a bug
+     */
+    public void deduct(int days) {
+        if (days > getRemainingDays()) {
+            throw new IllegalStateException("Balance " + getId() + " has only " + getRemainingDays() + " days left");
+        }
+        usedDays += days;
+    }
+
+    /**
+     * Gives days back when approved leave is cancelled.
+     *
+     * @param days days to give back
+     * @throws IllegalStateException if more days would be given back than were used
+     */
+    public void restore(int days) {
+        if (days > usedDays) {
+            throw new IllegalStateException("Balance " + getId() + " has only " + usedDays + " used days");
+        }
+        usedDays -= days;
+    }
+
+    /**
      * Calculated rather than stored, so it can never disagree with the other two numbers.
      *
      * @return days still unused

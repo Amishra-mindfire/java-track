@@ -38,6 +38,12 @@ app:
     # How long a token stays valid. Short, as a token cannot be withdrawn once issued.
     token-validity: ${JWT_VALIDITY:30m}
     issuer: leave-management-api
+  # Days per year for each leave type. Bound to LeaveProperties.
+  leave:
+    entitlements:
+      CASUAL: 12
+      SICK: 10
+      EARNED: 15
   # The first administrator, created at startup while there is none. Bound to AdminProperties.
   admin:
     email: ${ADMIN_EMAIL:}
