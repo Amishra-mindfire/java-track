@@ -3,7 +3,12 @@ package com.example.leave.repository;
 import java.time.LocalDate;
 import java.util.Collection;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,7 +19,20 @@ import com.example.leave.entity.LeaveType;
 /**
  * Reads and writes {@link LeaveRequest} rows.
  */
-public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
+public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long>,
+        JpaSpecificationExecutor<LeaveRequest> {
+
+    /**
+     * Finds one page of the requests that match a condition, with the employee and the decider loaded in
+     * the same query.
+     *
+     * @param condition which requests to include
+     * @param pageable  page number, page size and order
+     * @return the page
+     */
+    @Override
+    @EntityGraph(attributePaths = {"employee", "decidedBy"})
+    Page<LeaveRequest> findAll(Specification<LeaveRequest> condition, Pageable pageable);
 
     /**
      * Tells whether an employee already has a request covering any day of a period. Two periods

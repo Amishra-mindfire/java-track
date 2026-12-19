@@ -15,10 +15,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.example.leave.dto.LeaveRequestFilter;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.LeaveRequest;
 import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.LeaveType;
+import com.example.leave.entity.Role;
+import com.example.leave.security.AuthenticatedUser;
 
 /**
  * Tests {@link LeaveRequestRepository} and the constraints of the {@code leave_requests} table.
@@ -80,6 +83,35 @@ class LeaveRequestRepositoryTest {
         assertThat(sumCasual(LeaveStatus.PENDING, null)).isEqualTo(5);
         assertThat(sumCasual(LeaveStatus.PENDING, existing.getId())).isEqualTo(2);
         assertThat(sumCasual(LeaveStatus.APPROVED, null)).isZero();
+    }
+
+    @Test
+    void listsOnlyWhatEachRoleMaySeeAndAppliesTheFilters() {
+        Employee manager = entityManager.persist(employee("manager@example.com", null));
+        Employee report = entityManager.persist(employee("report@example.com", manager));
+        LeaveRequest reportLeave = repository.saveAndFlush(new LeaveRequest(report, LeaveType.SICK,
+                LocalDate.parse("2027-04-05"), LocalDate.parse("2027-04-06"), 2, "Fever"));
+        LeaveRequest managerLeave = repository.saveAndFlush(new LeaveRequest(manager, LeaveType.CASUAL,
+                LocalDate.parse("2027-05-03"), LocalDate.parse("2027-05-03"), 1, "Errand"));
+        LeaveRequestFilter none = new LeaveRequestFilter(null, null, null, null, null);
+
+        assertThat(find(none, new AuthenticatedUser(1L, Role.ADMIN)))
+                .containsExactlyInAnyOrder(existing, reportLeave, managerLeave);
+        assertThat(find(none, new AuthenticatedUser(manager.getId(), Role.MANAGER)))
+                .containsExactlyInAnyOrder(reportLeave, managerLeave);
+        assertThat(find(none, new AuthenticatedUser(report.getId(), Role.EMPLOYEE))).containsExactly(reportLeave);
+        // Asking for someone else's requests gives nothing, rather than their requests.
+        assertThat(find(new LeaveRequestFilter(employee.getId(), null, null, null, null),
+                new AuthenticatedUser(report.getId(), Role.EMPLOYEE))).isEmpty();
+
+        AuthenticatedUser admin = new AuthenticatedUser(1L, Role.ADMIN);
+        assertThat(find(new LeaveRequestFilter(null, null, LeaveType.SICK, null, null), admin)).containsExactly(reportLeave);
+        assertThat(find(new LeaveRequestFilter(null, null, null, LocalDate.parse("2027-04-06"),
+                LocalDate.parse("2027-04-30")), admin)).containsExactly(reportLeave);
+    }
+
+    private List<LeaveRequest> find(LeaveRequestFilter filter, AuthenticatedUser user) {
+        return repository.findAll(LeaveRequestSpecifications.matching(filter, user));
     }
 
     @Test

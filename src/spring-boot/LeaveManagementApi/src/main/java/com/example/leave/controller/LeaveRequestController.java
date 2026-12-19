@@ -1,0 +1,139 @@
+package com.example.leave.controller;
+
+import java.net.URI;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import com.example.leave.dto.LeaveRequestFilter;
+import com.example.leave.dto.LeaveRequestRequest;
+import com.example.leave.dto.LeaveRequestResponse;
+import com.example.leave.dto.PageResponse;
+import com.example.leave.entity.LeaveStatus;
+import com.example.leave.entity.LeaveType;
+import com.example.leave.exception.InvalidRequestException;
+import com.example.leave.security.AuthenticatedUser;
+import com.example.leave.service.LeaveRequestService;
+import com.example.leave.validation.SortValidator;
+
+import jakarta.validation.Valid;
+
+/**
+ * Endpoints for leave requests. Every role can use them; the service decides whose requests a user may
+ * see or change.
+ */
+@RestController
+@RequestMapping("/api/leave-requests")
+public class LeaveRequestController {
+
+    /** Fields that the list can be sorted by. */
+    private static final List<String> SORT_FIELDS = List.of("id", "startDate", "endDate", "leaveType", "status",
+            "workingDays", "createdAt");
+
+    private final LeaveRequestService leaveRequestService;
+
+    /**
+     * @param leaveRequestService the leave rules
+     */
+    public LeaveRequestController(LeaveRequestService leaveRequestService) {
+        this.leaveRequestService = leaveRequestService;
+    }
+
+    /**
+     * Applies for leave for the logged-in user.
+     *
+     * @param request type, dates and reason
+     * @param user    the logged-in user
+     * @return 201 with the pending request and its address
+     */
+    @PostMapping
+    public ResponseEntity<LeaveRequestResponse> apply(@Valid @RequestBody LeaveRequestRequest request,
+                                                      AuthenticatedUser user) {
+        LeaveRequestResponse created = leaveRequestService.apply(request, user);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").build(created.id());
+        return ResponseEntity.created(location).body(created);
+    }
+
+    /**
+     * Shows one request.
+     *
+     * @param id   request ID
+     * @param user the logged-in user
+     * @return the request
+     */
+    @GetMapping("/{id}")
+    public LeaveRequestResponse get(@PathVariable Long id, AuthenticatedUser user) {
+        return leaveRequestService.get(id, user);
+    }
+
+    /**
+     * Lists requests, for example {@code /api/leave-requests?status=PENDING&from=2027-03-01&sort=startDate}.
+     *
+     * @param employeeId only this employee's requests
+     * @param status     only this status
+     * @param leaveType  only this kind of leave
+     * @param from       only leave that is not over before this day
+     * @param to         only leave that does not start after this day
+     * @param pageable   {@code page}, {@code size} and {@code sort}; newest start date first by default
+     * @param user       the logged-in user
+     * @return one page of requests
+     */
+    @GetMapping
+    public PageResponse<LeaveRequestResponse> list(
+            @RequestParam(required = false) Long employeeId,
+            @RequestParam(required = false) LeaveStatus status,
+            @RequestParam(required = false) LeaveType leaveType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @PageableDefault(size = 20, sort = "startDate", direction = Sort.Direction.DESC) Pageable pageable,
+            AuthenticatedUser user) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new InvalidRequestException("'to' cannot be before 'from'.");
+        }
+        LeaveRequestFilter filter = new LeaveRequestFilter(employeeId, status, leaveType, from, to);
+        return leaveRequestService.list(filter, SortValidator.validated(pageable, SORT_FIELDS), user);
+    }
+
+    /**
+     * Changes the user's own pending request.
+     *
+     * @param id      request ID
+     * @param request the new type, dates and reason
+     * @param user    the logged-in user
+     * @return the changed request
+     */
+    @PutMapping("/{id}")
+    public LeaveRequestResponse update(@PathVariable Long id, @Valid @RequestBody LeaveRequestRequest request,
+                                       AuthenticatedUser user) {
+        return leaveRequestService.update(id, request, user);
+    }
+
+    /**
+     * Deletes the user's own pending request.
+     *
+     * @param id   request ID
+     * @param user the logged-in user
+     */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, AuthenticatedUser user) {
+        leaveRequestService.delete(id, user);
+    }
+}

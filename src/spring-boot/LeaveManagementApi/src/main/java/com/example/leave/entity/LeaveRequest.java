@@ -85,6 +85,38 @@ public class LeaveRequest extends BaseEntity {
     }
 
     /**
+     * Replaces the details of a pending request.
+     *
+     * @param leaveType   kind of leave
+     * @param startDate   first day away
+     * @param endDate     last day away
+     * @param workingDays number of days without weekends
+     * @param reason      why
+     */
+    public void update(LeaveType leaveType, LocalDate startDate, LocalDate endDate, int workingDays, String reason) {
+        requirePending();
+        this.leaveType = leaveType;
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.workingDays = workingDays;
+        this.reason = reason;
+    }
+
+    /**
+     * @return whether the request is still waiting for a decision
+     */
+    public boolean isPending() {
+        return status == LeaveStatus.PENDING;
+    }
+
+    /** The service checks the status first, so failing here means a bug. */
+    private void requirePending() {
+        if (!isPending()) {
+            throw new IllegalStateException("Leave request " + getId() + " is " + status + ", not PENDING");
+        }
+    }
+
+    /**
      * @return who wants to be away
      */
     public Employee getEmployee() {
