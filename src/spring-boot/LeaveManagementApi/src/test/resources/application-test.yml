@@ -1,5 +1,9 @@
 # TEST: used by the automated tests only. The tables come from the same Flyway migrations as on MySQL.
 app:
+  # Empty, so that the ADMIN_EMAIL and ADMIN_PASSWORD of the machine running the tests are not used.
+  admin:
+    email: ""
+    password: ""
   security:
     # A key for the tests only. It signs nothing outside them, so it may be written down here.
     jwt-secret: dGVzdC1vbmx5LWtleS1mb3ItdGhlLWxlYXZlLWFwaS10ZXN0cw==
