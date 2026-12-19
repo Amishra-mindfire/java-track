@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.LeaveRequest;
 import com.example.leave.entity.LeaveStatus;
+import com.example.leave.event.LeaveDecidedEvent;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.ConflictException;
 import com.example.leave.exception.ForbiddenException;
@@ -50,6 +52,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
     private final LeaveBalanceService balanceService;
     private final LeaveRequestMapper mapper;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     /**
      * @param requestRepository  leave requests
@@ -57,14 +60,17 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
      * @param balanceService     available days
      * @param mapper             conversion to DTOs
      * @param clock              today's date
+     * @param events             announces decisions, for the notifications
      */
     public LeaveRequestServiceImpl(LeaveRequestRepository requestRepository, EmployeeRepository employeeRepository,
-                                   LeaveBalanceService balanceService, LeaveRequestMapper mapper, Clock clock) {
+                                   LeaveBalanceService balanceService, LeaveRequestMapper mapper, Clock clock,
+                                   ApplicationEventPublisher events) {
         this.requestRepository = requestRepository;
         this.employeeRepository = employeeRepository;
         this.balanceService = balanceService;
         this.mapper = mapper;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -123,6 +129,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         balanceService.deduct(leave.getEmployee(), leave.getLeaveType(), leave.getStartDate().getYear(),
                 leave.getWorkingDays());
         leave.approve(employeeRepository.getReferenceById(user.employeeId()), comment, LocalDateTime.now(clock));
+        events.publishEvent(LeaveDecidedEvent.of(leave));
         log.info("Leave request {} approved by employee {}", id, user.employeeId());
         return mapper.toResponse(leave);
     }
@@ -132,6 +139,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
     public LeaveRequestResponse reject(Long id, String comment, AuthenticatedUser user) {
         LeaveRequest leave = findPendingRequestToDecide(id, user);
         leave.reject(employeeRepository.getReferenceById(user.employeeId()), comment, LocalDateTime.now(clock));
+        events.publishEvent(LeaveDecidedEvent.of(leave));
         log.info("Leave request {} rejected by employee {}", id, user.employeeId());
         return mapper.toResponse(leave);
     }

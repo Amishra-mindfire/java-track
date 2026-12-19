@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,96 +15,46 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 
-import com.example.leave.dto.LeaveRequestRequest;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.LeaveRequest;
 import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.LeaveType;
-import com.example.leave.entity.Role;
-import com.example.leave.repository.EmployeeRepository;
+import com.example.leave.mapper.LeaveRequestMapper;
 import com.example.leave.repository.LeaveBalanceRepository;
-import com.example.leave.repository.LeaveRequestRepository;
-import com.example.leave.security.AuthenticatedUser;
 import com.example.leave.service.LeaveBalanceService;
-import com.example.leave.service.LeaveRequestService;
 
 /**
- * Tests the transactions and locks of the leave workflow with real commits and real threads, which a test
- * that rolls itself back cannot show. Everything a test creates is deleted afterwards.
+ * Tests the transactions and locks of the leave workflow with real commits and real threads.
  */
-@SpringBootTest
-@ActiveProfiles("test")
-class LeaveTransactionTest {
-
-    private static final int YEAR = LocalDate.now().getYear() + 1;
-    private static final LocalDate FIRST_MONDAY =
-            LocalDate.of(YEAR, 2, 1).with(TemporalAdjusters.firstInMonth(DayOfWeek.MONDAY));
-
-    @Autowired
-    private LeaveRequestService leaveService;
+class LeaveTransactionTest extends CommittedLeaveTest {
 
     @Autowired
     private LeaveBalanceService balanceService;
 
     @Autowired
-    private EmployeeRepository employeeRepository;
-
-    @Autowired
-    private LeaveRequestRepository requestRepository;
-
-    /** The real repository, wrapped so that one test can make a single call fail. */
-    @MockitoSpyBean
     private LeaveBalanceRepository balanceRepository;
 
-    @Autowired
-    private JdbcTemplate jdbc;
-
-    private final List<Long> created = new ArrayList<>();
-    private AuthenticatedUser asha;
-    private AuthenticatedUser meera;
-    private AuthenticatedUser admin;
-
-    @BeforeEach
-    void createTheTeam() {
-        String run = Long.toString(System.nanoTime());
-        Employee manager = save("Meera", "meera" + run, Role.MANAGER, null);
-        Employee employee = save("Asha", "asha" + run, Role.EMPLOYEE, manager);
-        Employee administrator = save("Admin", "admin" + run, Role.ADMIN, null);
-        meera = new AuthenticatedUser(manager.getId(), Role.MANAGER);
-        asha = new AuthenticatedUser(employee.getId(), Role.EMPLOYEE);
-        admin = new AuthenticatedUser(administrator.getId(), Role.ADMIN);
-    }
-
-    @AfterEach
-    void deleteWhatTheTestCreated() {
-        String ids = created.stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElseThrow();
-        jdbc.update("DELETE FROM leave_requests WHERE employee_id IN (" + ids + ")");
-        jdbc.update("DELETE FROM leave_balances WHERE employee_id IN (" + ids + ")");
-        jdbc.update("UPDATE employees SET manager_id = NULL WHERE id IN (" + ids + ")");
-        jdbc.update("DELETE FROM employees WHERE id IN (" + ids + ")");
-    }
+    /** The real mapper, wrapped so that one test can make the last step of an approval fail. */
+    @MockitoSpyBean
+    private LeaveRequestMapper mapper;
 
     @Test
-    void approvalIsUndoneWhenTheBalanceCannotBeSaved() {
-        Long id = leaveService.apply(request(FIRST_MONDAY, FIRST_MONDAY.plusDays(4)), asha).id();
-        // The request is approved in memory first; then saving the balance fails.
-        doThrow(new IllegalStateException("simulated database failure")).when(balanceRepository).save(any());
+    void daysAlreadyTakenAreGivenBackWhenTheApprovalFails() {
+        Long id = applyForAWeek();
+        // Building the response is the last step: the days are already taken and the request approved.
+        doThrow(new IllegalStateException("simulated failure")).when(mapper).toResponse(any());
 
-        assertThatThrownBy(() -> leaveService.approve(id, null, meera)).hasMessage("simulated database failure");
+        assertThatThrownBy(() -> leaveService.approve(id, null, meera)).hasMessage("simulated failure");
 
         LeaveRequest afterwards = requestRepository.findById(id).orElseThrow();
         assertThat(afterwards.getStatus()).isEqualTo(LeaveStatus.PENDING);
         assertThat(afterwards.getDecidedAt()).isNull();
+        // The row that was written is gone again.
         assertThat(balanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(asha.employeeId(),
                 LeaveType.CASUAL, YEAR)).isEmpty();
     }
@@ -135,7 +82,7 @@ class LeaveTransactionTest {
 
     @Test
     void parallelApprovalsTakeTheDaysOnlyOnce() throws Exception {
-        Long id = leaveService.apply(request(FIRST_MONDAY, FIRST_MONDAY.plusDays(4)), asha).id();
+        Long id = applyForAWeek();
 
         Map<String, Integer> outcomes = runAtOnce(2, i -> leaveService.approve(id, null, i == 0 ? meera : admin));
 
@@ -177,18 +124,5 @@ class LeaveTransactionTest {
         } finally {
             pool.shutdownNow();
         }
-    }
-
-    private Employee save(String firstName, String emailName, Role role, Employee manager) {
-        Employee employee = new Employee(firstName, "Rao", emailName + "@example.com", "Engineering", "Developer",
-                LocalDate.of(2024, 4, 1), manager);
-        employee.changeRole(role);
-        employee = employeeRepository.save(employee);
-        created.add(employee.getId());
-        return employee;
-    }
-
-    private static LeaveRequestRequest request(LocalDate start, LocalDate end) {
-        return new LeaveRequestRequest(LeaveType.CASUAL, start, end, "Family function");
     }
 }

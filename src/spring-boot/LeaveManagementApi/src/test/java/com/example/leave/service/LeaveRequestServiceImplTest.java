@@ -23,6 +23,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.example.leave.dto.LeaveRequestRequest;
@@ -32,6 +33,7 @@ import com.example.leave.entity.LeaveRequest;
 import com.example.leave.entity.LeaveStatus;
 import com.example.leave.entity.LeaveType;
 import com.example.leave.entity.Role;
+import com.example.leave.event.LeaveDecidedEvent;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.ConflictException;
 import com.example.leave.exception.ForbiddenException;
@@ -60,6 +62,9 @@ class LeaveRequestServiceImplTest {
 
     @Mock
     private LeaveBalanceService balanceService;
+
+    @Mock
+    private ApplicationEventPublisher events;
 
     @Spy
     private LeaveRequestMapper mapper = new LeaveRequestMapper(new EmployeeMapper());
@@ -218,6 +223,8 @@ class LeaveRequestServiceImplTest {
         assertThat(approved.decisionComment()).isEqualTo("Enjoy");
         assertThat(approved.decidedAt()).isEqualTo(LocalDate.of(2027, 3, 1).atTime(11, 30));
         verify(balanceService).deduct(asha, LeaveType.CASUAL, 2027, 5);
+        verify(events).publishEvent(new LeaveDecidedEvent(30L, "asha@example.com", "Asha", LeaveType.CASUAL,
+                MONDAY, FRIDAY, 5, LeaveStatus.APPROVED, "Meera Iyer", "Enjoy"));
     }
 
     @Test
@@ -226,9 +233,11 @@ class LeaveRequestServiceImplTest {
                 LocalDate.of(2024, 4, 1), withId(new Employee("Meera", "Iyer", "meera@example.com", "Engineering",
                         "Lead", LocalDate.of(2020, 1, 1), null), 1L)), 5L);
         givenLocked(pending());
+        when(employeeRepository.getReferenceById(1L)).thenReturn(asha.getManager());
 
         assertThatThrownBy(() -> service.reject(30L, "No", new AuthenticatedUser(2L, Role.MANAGER)))
                 .isInstanceOf(ForbiddenException.class);
+        verify(events, never()).publishEvent(any(Object.class));
         assertThat(service.reject(30L, "Busy week", new AuthenticatedUser(1L, Role.MANAGER)).status())
                 .isEqualTo(LeaveStatus.REJECTED);
         verify(balanceService, never()).deduct(any(), any(), anyInt(), anyInt());
