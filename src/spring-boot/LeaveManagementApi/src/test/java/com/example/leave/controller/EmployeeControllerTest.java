@@ -32,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
 import com.example.leave.dto.EmployeeResponse;
@@ -58,10 +59,13 @@ class EmployeeControllerTest {
 
     private static final LocalDate JOINED = LocalDate.of(2024, 4, 1);
     private static final EmployeeResponse ASHA = new EmployeeResponse(5L, "Asha", "Rao", "asha@example.com",
-            "Engineering", "Developer", JOINED, EmployeeStatus.ACTIVE, new EmployeeSummary(1L, "Meera Iyer"));
+            "Engineering", "Developer", JOINED, EmployeeStatus.ACTIVE, Role.EMPLOYEE,
+            new EmployeeSummary(1L, "Meera Iyer"));
     private static final String ASHA_JSON = """
             {"firstName": "Asha", "lastName": "Rao", "email": "Asha@Example.com", "department": "Engineering",
              "designation": "Developer", "joiningDate": "2024-04-01", "managerId": 1}""";
+    private static final String CREATE_JSON = "{\"employee\": " + ASHA_JSON
+            + ", \"role\": \"EMPLOYEE\", \"password\": \"Welcome@2027\"}";
 
     @Autowired
     private MockMvc mvc;
@@ -76,26 +80,29 @@ class EmployeeControllerTest {
     void createReturns201WithLocationAndBody() throws Exception {
         when(employeeService.create(any())).thenReturn(ASHA);
 
-        mvc.perform(post("/api/employees").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content(ASHA_JSON))
+        mvc.perform(post("/api/employees").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", endsWith("/api/employees/5")))
                 .andExpect(jsonPath("$.id").value(5))
                 .andExpect(jsonPath("$.joiningDate").value("2024-04-01"))
                 .andExpect(jsonPath("$.manager.name").value("Meera Iyer"));
 
-        verify(employeeService).create(new EmployeeRequest("Asha", "Rao", "asha@example.com", "Engineering",
-                "Developer", JOINED, 1L));
+        verify(employeeService).create(new CreateEmployeeRequest(new EmployeeRequest("Asha", "Rao",
+                "asha@example.com", "Engineering", "Developer", JOINED, 1L), Role.EMPLOYEE, "Welcome@2027"));
     }
 
     @Test
     void invalidInputIsRefusedBeforeItReachesTheService() throws Exception {
         mvc.perform(post("/api/employees").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content("""
-                        {"firstName": "Asha", "email": "not-an-email", "managerId": 0}"""))
+                        {"employee": {"firstName": "Asha", "email": "not-an-email", "managerId": 0},
+                         "password": "weak"}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.email").value("Email must be a valid address"))
-                .andExpect(jsonPath("$.errors.lastName").value("Last name is required"))
-                .andExpect(jsonPath("$.errors.managerId").value("Manager ID must be positive"))
-                .andExpect(jsonPath("$.errors.firstName").doesNotExist());
+                .andExpect(jsonPath("$.errors['employee.email']").value("Email must be a valid address"))
+                .andExpect(jsonPath("$.errors['employee.lastName']").value("Last name is required"))
+                .andExpect(jsonPath("$.errors['employee.managerId']").value("Manager ID must be positive"))
+                .andExpect(jsonPath("$.errors['employee.firstName']").doesNotExist())
+                .andExpect(jsonPath("$.errors.role").value("Role is required"))
+                .andExpect(jsonPath("$.errors.password").exists());
 
         verifyNoInteractions(employeeService);
     }

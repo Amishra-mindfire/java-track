@@ -85,10 +85,10 @@ class EmployeeApiTest {
 
         // Meera cannot leave while Asha reports to her, nor report to Asha.
         mvc.perform(delete("/api/employees/{id}", manager).with(admin)).andExpect(status().isUnprocessableContent());
-        mvc.perform(withBody(put("/api/employees/{id}", manager).with(admin), "Meera", "meera@example.com", asha))
+        mvc.perform(withBody(put("/api/employees/{id}", manager).with(admin), "Meera", "meera@example.com", asha, false))
                 .andExpect(status().isUnprocessableContent());
 
-        mvc.perform(withBody(put("/api/employees/{id}", asha).with(admin), "Asha", "asha.new@example.com", null))
+        mvc.perform(withBody(put("/api/employees/{id}", asha).with(admin), "Asha", "asha.new@example.com", null, false))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("asha.new@example.com"))
                 .andExpect(jsonPath("$.manager").isEmpty());
@@ -100,22 +100,27 @@ class EmployeeApiTest {
     void theSameEmailInOtherLettersIsRefused() throws Exception {
         create("Asha", "asha@example.com", null);
 
-        mvc.perform(withBody(post("/api/employees").with(admin), "Other", "ASHA@Example.com", null))
+        mvc.perform(withBody(post("/api/employees").with(admin), "Other", "ASHA@Example.com", null, true))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("This email is already in use."));
     }
 
     private int create(String firstName, String email, Integer managerId) throws Exception {
-        String json = mvc.perform(withBody(post("/api/employees").with(admin), firstName, email, managerId))
+        String json = mvc.perform(withBody(post("/api/employees").with(admin), firstName, email, managerId, true))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(json, "$.id");
     }
 
+    /** Adds an employee's details; for creating, wrapped together with a role and a password. */
     private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder request, String firstName,
-                                                          String email, Integer managerId) {
-        return request.contentType(MediaType.APPLICATION_JSON).content("""
+                                                          String email, Integer managerId, boolean create) {
+        String details = """
                 {"firstName": "%s", "lastName": "Rao", "email": "%s", "department": "Engineering",
                  "designation": "Developer", "joiningDate": "2024-04-01", "managerId": %s}"""
-                .formatted(firstName, email, managerId));
+                .formatted(firstName, email, managerId);
+        String body = create
+                ? "{\"employee\": " + details + ", \"role\": \"MANAGER\", \"password\": \"Welcome@2027\"}"
+                : details;
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
     }
 }

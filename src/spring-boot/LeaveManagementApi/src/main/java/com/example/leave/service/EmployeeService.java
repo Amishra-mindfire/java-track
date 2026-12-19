@@ -2,6 +2,7 @@ package com.example.leave.service;
 
 import org.springframework.data.domain.Pageable;
 
+import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
 import com.example.leave.dto.EmployeeResponse;
@@ -16,14 +17,14 @@ import com.example.leave.exception.ResourceNotFoundException;
 public interface EmployeeService {
 
     /**
-     * Adds a new, active employee.
+     * Adds a new, active employee together with their login.
      *
-     * @param request their details
+     * @param request their details, role and first password
      * @return the saved employee
      * @throws DuplicateResourceException if the email is already in use
      * @throws BusinessRuleException      if the manager does not exist or has left
      */
-    EmployeeResponse create(EmployeeRequest request);
+    EmployeeResponse create(CreateEmployeeRequest request);
 
     /**
      * @param id employee ID

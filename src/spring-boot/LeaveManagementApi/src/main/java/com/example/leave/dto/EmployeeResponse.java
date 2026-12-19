@@ -3,6 +3,7 @@ package com.example.leave.dto;
 import java.time.LocalDate;
 
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 
 /**
  * An employee as returned by the API.
@@ -15,6 +16,7 @@ import com.example.leave.entity.EmployeeStatus;
  * @param designation job title
  * @param joiningDate first working day
  * @param status      whether they still work for the company
+ * @param role        what they may do in the application
  * @param manager     their manager, or null
  */
 public record EmployeeResponse(
@@ -26,5 +28,6 @@ public record EmployeeResponse(
         String designation,
         LocalDate joiningDate,
         EmployeeStatus status,
+        Role role,
         EmployeeSummary manager) {
 }

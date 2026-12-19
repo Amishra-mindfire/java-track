@@ -12,6 +12,7 @@ import com.example.leave.dto.EmployeeResponse;
 import com.example.leave.dto.EmployeeSummary;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 
 /**
  * Tests that {@link EmployeeMapper} copies every field to the right place.
@@ -32,7 +33,7 @@ class EmployeeMapperTest {
         EmployeeResponse response = mapper.toResponse(mapper.toEntity(request, manager));
 
         assertThat(response).isEqualTo(new EmployeeResponse(null, "Asha", "Rao", "asha@example.com",
-                "Engineering", "Developer", JOINED, EmployeeStatus.ACTIVE, new EmployeeSummary(3L, "Meera Iyer")));
+                "Engineering", "Developer", JOINED, EmployeeStatus.ACTIVE, Role.EMPLOYEE, new EmployeeSummary(3L, "Meera Iyer")));
     }
 
     @Test
@@ -44,6 +45,6 @@ class EmployeeMapperTest {
                 JOINED.plusDays(1), null), null, employee);
 
         assertThat(mapper.toResponse(employee)).isEqualTo(new EmployeeResponse(null, "Asha", "Nair",
-                "asha.nair@example.com", "Sales", "Analyst", JOINED.plusDays(1), EmployeeStatus.INACTIVE, null));
+                "asha.nair@example.com", "Sales", "Analyst", JOINED.plusDays(1), EmployeeStatus.INACTIVE, Role.EMPLOYEE, null));
     }
 }

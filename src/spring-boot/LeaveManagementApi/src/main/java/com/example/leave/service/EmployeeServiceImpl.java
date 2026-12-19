@@ -7,21 +7,25 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
 import com.example.leave.dto.EmployeeResponse;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.UserAccount;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.DuplicateResourceException;
 import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.mapper.EmployeeMapper;
 import com.example.leave.repository.EmployeeRepository;
 import com.example.leave.repository.EmployeeSpecifications;
+import com.example.leave.repository.UserAccountRepository;
 
 /**
  * Default implementation of {@link EmployeeService}.
@@ -36,24 +40,36 @@ public class EmployeeServiceImpl implements EmployeeService {
     private static final Logger log = LoggerFactory.getLogger(EmployeeServiceImpl.class);
 
     private final EmployeeRepository employeeRepository;
+    private final UserAccountRepository userAccountRepository;
     private final EmployeeMapper employeeMapper;
+    private final PasswordEncoder passwordEncoder;
 
     /**
-     * @param employeeRepository database access
-     * @param employeeMapper     conversion to and from DTOs
+     * @param employeeRepository    employees
+     * @param userAccountRepository logins
+     * @param employeeMapper        conversion to and from DTOs
+     * @param passwordEncoder       hashes the first password
      */
-    public EmployeeServiceImpl(EmployeeRepository employeeRepository, EmployeeMapper employeeMapper) {
+    public EmployeeServiceImpl(EmployeeRepository employeeRepository, UserAccountRepository userAccountRepository,
+                               EmployeeMapper employeeMapper, PasswordEncoder passwordEncoder) {
         this.employeeRepository = employeeRepository;
+        this.userAccountRepository = userAccountRepository;
         this.employeeMapper = employeeMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
-    public EmployeeResponse create(EmployeeRequest request) {
-        requireUnusedEmail(request.email());
-        Employee manager = findManager(request.managerId());
-        Employee employee = employeeRepository.save(employeeMapper.toEntity(request, manager));
-        log.info("Employee {} created", employee.getId());
+    public EmployeeResponse create(CreateEmployeeRequest request) {
+        EmployeeRequest details = request.employee();
+        requireUnusedEmail(details.email());
+        Employee manager = findManager(details.managerId());
+        Employee employee = employeeMapper.toEntity(details, manager);
+        employee.changeRole(request.role());
+        employee = employeeRepository.save(employee);
+        // In the same transaction: if this fails, the employee is not saved either.
+        userAccountRepository.save(new UserAccount(employee, passwordEncoder.encode(request.password())));
+        log.info("Employee {} created with role {}", employee.getId(), employee.getRole());
         return employeeMapper.toResponse(employee);
     }
 

@@ -42,7 +42,7 @@ public class EmployeeMapper {
     public EmployeeResponse toResponse(Employee employee) {
         return new EmployeeResponse(employee.getId(), employee.getFirstName(), employee.getLastName(),
                 employee.getEmail(), employee.getDepartment(), employee.getDesignation(),
-                employee.getJoiningDate(), employee.getStatus(), toSummary(employee.getManager()));
+                employee.getJoiningDate(), employee.getStatus(), employee.getRole(), toSummary(employee.getManager()));
     }
 
     /**

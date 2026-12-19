@@ -22,4 +22,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
      */
     @Query("SELECT u FROM UserAccount u JOIN FETCH u.employee e WHERE e.email = :email")
     Optional<UserAccount> findByEmail(@Param("email") String email);
+
+    /**
+     * @param employeeId whose login
+     * @return the login, or empty if the employee has none
+     */
+    Optional<UserAccount> findByEmployeeId(Long employeeId);
 }

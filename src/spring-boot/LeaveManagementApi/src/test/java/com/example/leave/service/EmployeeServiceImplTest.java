@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -21,8 +22,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
 import com.example.leave.dto.EmployeeResponse;
@@ -30,18 +33,21 @@ import com.example.leave.dto.EmployeeSummary;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
+import com.example.leave.entity.UserAccount;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.DuplicateResourceException;
 import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.mapper.EmployeeMapper;
 import com.example.leave.repository.EmployeeRepository;
+import com.example.leave.repository.UserAccountRepository;
 
 /**
  * Unit tests for the rules in {@link EmployeeServiceImpl}.
  * <p>
  * {@code @Mock} replaces the repository with a fake whose answers each test decides, so no database is
- * needed. {@code @Spy} uses the real mapper, as it has no dependencies. {@code @InjectMocks} creates
- * the service and passes both to its constructor.
+ * needed; the password encoder is mocked as well. {@code @Spy} uses the real mapper, as it has no dependencies. {@code @InjectMocks} creates
+ * the service and passes all of them to its constructor.
  */
 @ExtendWith(MockitoExtension.class)
 class EmployeeServiceImplTest {
@@ -50,6 +56,12 @@ class EmployeeServiceImplTest {
 
     @Mock
     private EmployeeRepository employeeRepository;
+
+    @Mock
+    private UserAccountRepository userAccountRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @Spy
     private EmployeeMapper employeeMapper = new EmployeeMapper();
@@ -60,22 +72,28 @@ class EmployeeServiceImplTest {
     // ------------------------------------------------------------------ create
 
     @Test
-    void createSavesAnActiveEmployeeWithTheirManager() {
+    void createSavesAnActiveEmployeeWithRoleManagerAndLogin() {
         when(employeeRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(employee(1L, null)));
         when(employeeRepository.save(any())).thenAnswer(call -> withId(call.getArgument(0), 5L));
+        when(passwordEncoder.encode("Welcome@2027")).thenReturn("hashed");
 
-        EmployeeResponse created = service.create(request("new@example.com", 1L));
+        EmployeeResponse created = service.create(create("new@example.com", 1L, Role.MANAGER));
 
         assertThat(created.id()).isEqualTo(5L);
         assertThat(created.status()).isEqualTo(EmployeeStatus.ACTIVE);
+        assertThat(created.role()).isEqualTo(Role.MANAGER);
         assertThat(created.manager()).isEqualTo(new EmployeeSummary(1L, "Asha Rao"));
+        ArgumentCaptor<UserAccount> account = ArgumentCaptor.forClass(UserAccount.class);
+        verify(userAccountRepository).save(account.capture());
+        assertThat(account.getValue().getPasswordHash()).isEqualTo("hashed");
+        assertThat(account.getValue().getEmployee().getId()).isEqualTo(5L);
     }
 
     @Test
     void createRefusesAnEmailThatIsInUseWithoutRepeatingIt() {
         when(employeeRepository.existsByEmail("taken@example.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(request("taken@example.com", null)))
+        assertThatThrownBy(() -> service.create(create("taken@example.com", null, Role.EMPLOYEE)))
                 .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageNotContaining("taken@example.com");
         verify(employeeRepository, never()).save(any());
@@ -85,7 +103,7 @@ class EmployeeServiceImplTest {
     void createRefusesAnUnknownManager() {
         when(employeeRepository.findByIdForUpdate(9L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(request("new@example.com", 9L)))
+        assertThatThrownBy(() -> service.create(create("new@example.com", 9L, Role.EMPLOYEE)))
                 .isInstanceOf(BusinessRuleException.class).hasMessage("Manager 9 does not exist.");
         verify(employeeRepository, never()).save(any());
     }
@@ -96,7 +114,7 @@ class EmployeeServiceImplTest {
         manager.deactivate();
         when(employeeRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(manager));
 
-        assertThatThrownBy(() -> service.create(request("new@example.com", 1L)))
+        assertThatThrownBy(() -> service.create(create("new@example.com", 1L, Role.EMPLOYEE)))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("no longer works");
         verify(employeeRepository, never()).save(any());
     }
@@ -217,6 +235,10 @@ class EmployeeServiceImplTest {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private static CreateEmployeeRequest create(String email, Long managerId, Role role) {
+        return new CreateEmployeeRequest(request(email, managerId), role, "Welcome@2027");
+    }
 
     private static EmployeeRequest request(String email, Long managerId) {
         return new EmployeeRequest("Asha", "Rao", email, "Engineering", "Developer", JOINED, managerId);

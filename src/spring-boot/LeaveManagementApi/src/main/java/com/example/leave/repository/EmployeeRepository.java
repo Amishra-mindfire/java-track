@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 
 import jakarta.persistence.LockModeType;
 
@@ -39,6 +40,13 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
      * @return whether any employee, active or not, uses this email
      */
     boolean existsByEmail(String email);
+
+    /**
+     * @param role   the role to look for
+     * @param status the status to look for
+     * @return whether at least one employee has both
+     */
+    boolean existsByRoleAndStatus(Role role, EmployeeStatus status);
 
     /**
      * Tells whether someone still manages people, for example before they are deactivated.

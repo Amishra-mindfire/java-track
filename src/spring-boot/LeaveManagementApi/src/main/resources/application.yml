@@ -38,6 +38,10 @@ app:
     # How long a token stays valid. Short, as a token cannot be withdrawn once issued.
     token-validity: ${JWT_VALIDITY:30m}
     issuer: leave-management-api
+  # The first administrator, created at startup while there is none. Bound to AdminProperties.
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
 
 logging:
   pattern:

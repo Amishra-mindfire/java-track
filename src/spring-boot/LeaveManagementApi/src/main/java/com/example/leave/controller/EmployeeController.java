@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
 import com.example.leave.dto.EmployeeResponse;
@@ -52,13 +53,13 @@ public class EmployeeController {
     }
 
     /**
-     * Adds an employee.
+     * Adds an employee and their login.
      *
-     * @param request their details
+     * @param request their details, role and first password
      * @return 201 with the employee, and their address in the {@code Location} header
      */
     @PostMapping
-    public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody EmployeeRequest request) {
+    public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody CreateEmployeeRequest request) {
         EmployeeResponse created = employeeService.create(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").build(created.id());
         return ResponseEntity.created(location).body(created);

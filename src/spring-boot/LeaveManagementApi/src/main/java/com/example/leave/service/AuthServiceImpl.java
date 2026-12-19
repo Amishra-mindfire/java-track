@@ -8,12 +8,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.leave.dto.ChangePasswordRequest;
 import com.example.leave.dto.LoginRequest;
 import com.example.leave.dto.TokenResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.UserAccount;
+import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.InvalidCredentialsException;
 import com.example.leave.repository.UserAccountRepository;
+import com.example.leave.security.AuthenticatedUser;
 import com.example.leave.security.JwtTokenService;
 import com.example.leave.validation.PasswordRules;
 
@@ -64,5 +67,21 @@ public class AuthServiceImpl implements AuthService {
         Employee employee = account.get().getEmployee();
         log.info("Employee {} logged in", employee.getId());
         return tokenService.issue(employee.getId(), employee.getRole());
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(AuthenticatedUser user, ChangePasswordRequest request) {
+        UserAccount account = userAccountRepository.findByEmployeeId(user.employeeId())
+                .orElseThrow(InvalidCredentialsException::new);
+        if (!PasswordRules.fitsBcrypt(request.currentPassword())
+                || !passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new BusinessRuleException("The new password must be different from the current one.");
+        }
+        account.changePassword(passwordEncoder.encode(request.newPassword()));
+        log.info("Employee {} changed their password", user.employeeId());
     }
 }

@@ -1,10 +1,12 @@
 package com.example.leave.security;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,6 +36,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.example.leave.controller.AuthController;
 import com.example.leave.controller.EmployeeController;
+import com.example.leave.dto.ChangePasswordRequest;
 import com.example.leave.dto.TokenResponse;
 import com.example.leave.entity.Role;
 import com.example.leave.exception.InvalidCredentialsException;
@@ -94,6 +97,22 @@ class AuthenticationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.password").value("Password is required"));
         verifyNoInteractions(authService);
+    }
+
+    @Test
+    void passwordCanBeChangedOnlyWithAToken() throws Exception {
+        String body = """
+                {"currentPassword": "Secret@123", "newPassword": "Changed@456"}""";
+
+        mvc.perform(put("/api/auth/password").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(authService);
+
+        mvc.perform(put("/api/auth/password").with(tokens.as(5L, Role.EMPLOYEE))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        verify(authService).changePassword(new AuthenticatedUser(5L, Role.EMPLOYEE),
+                new ChangePasswordRequest("Secret@123", "Changed@456"));
     }
 
     @Test
