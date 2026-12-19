@@ -25,9 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
@@ -35,9 +38,12 @@ import com.example.leave.dto.EmployeeResponse;
 import com.example.leave.dto.EmployeeSummary;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.service.EmployeeService;
+import com.example.leave.support.ControllerTestConfig;
+import com.example.leave.support.TestTokens;
 
 /**
  * Tests the HTTP side of {@link EmployeeController}: addresses, status codes, JSON and input checks.
@@ -46,6 +52,8 @@ import com.example.leave.service.EmployeeService;
  * creates the controller and must be given the mock as a bean.
  */
 @WebMvcTest(EmployeeController.class)
+@Import(ControllerTestConfig.class)
+@ActiveProfiles("test")
 class EmployeeControllerTest {
 
     private static final LocalDate JOINED = LocalDate.of(2024, 4, 1);
@@ -61,11 +69,14 @@ class EmployeeControllerTest {
     @MockitoBean
     private EmployeeService employeeService;
 
+    @Autowired
+    private TestTokens tokens;
+
     @Test
     void createReturns201WithLocationAndBody() throws Exception {
         when(employeeService.create(any())).thenReturn(ASHA);
 
-        mvc.perform(post("/api/employees").contentType(MediaType.APPLICATION_JSON).content(ASHA_JSON))
+        mvc.perform(post("/api/employees").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content(ASHA_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", endsWith("/api/employees/5")))
                 .andExpect(jsonPath("$.id").value(5))
@@ -78,7 +89,7 @@ class EmployeeControllerTest {
 
     @Test
     void invalidInputIsRefusedBeforeItReachesTheService() throws Exception {
-        mvc.perform(post("/api/employees").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/employees").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"firstName": "Asha", "email": "not-an-email", "managerId": 0}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.email").value("Email must be a valid address"))
@@ -94,11 +105,11 @@ class EmployeeControllerTest {
         when(employeeService.get(5L)).thenReturn(ASHA);
         when(employeeService.get(6L)).thenThrow(new ResourceNotFoundException("Employee", 6L));
 
-        mvc.perform(get("/api/employees/5")).andExpect(status().isOk())
+        mvc.perform(get("/api/employees/5").with(asAdmin())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("asha@example.com"));
-        mvc.perform(get("/api/employees/6")).andExpect(status().isNotFound())
+        mvc.perform(get("/api/employees/6").with(asAdmin())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Employee 6 does not exist."));
-        mvc.perform(get("/api/employees/abc")).andExpect(status().isBadRequest())
+        mvc.perform(get("/api/employees/abc").with(asAdmin())).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Parameter 'id' has an invalid value."));
     }
 
@@ -106,7 +117,7 @@ class EmployeeControllerTest {
     void listPassesFiltersPageAndSortToTheService() throws Exception {
         when(employeeService.list(any(), any())).thenReturn(new PageResponse<>(List.of(ASHA), 2, 10, 21, 3));
 
-        mvc.perform(get("/api/employees").param("department", " Engineering ").param("status", "ACTIVE")
+        mvc.perform(get("/api/employees").with(asAdmin()).param("department", " Engineering ").param("status", "ACTIVE")
                         .param("managerId", "1").param("search", "asha")
                         .param("page", "2").param("size", "10").param("sort", "joiningDate,desc"))
                 .andExpect(status().isOk())
@@ -122,22 +133,22 @@ class EmployeeControllerTest {
 
     @Test
     void listHasDefaultsAndALargestPageSize() throws Exception {
-        mvc.perform(get("/api/employees")).andExpect(status().isOk());
+        mvc.perform(get("/api/employees").with(asAdmin())).andExpect(status().isOk());
         Pageable defaults = capturePageable(new EmployeeFilter(null, null, null, null));
         assertThat(defaults.getPageSize()).isEqualTo(20);
         assertThat(defaults.getSort()).isEqualTo(Sort.by("lastName", "firstName", "id"));
 
-        mvc.perform(get("/api/employees").param("size", "5000").param("search", "a")).andExpect(status().isOk());
+        mvc.perform(get("/api/employees").with(asAdmin()).param("size", "5000").param("search", "a")).andExpect(status().isOk());
         assertThat(capturePageable(new EmployeeFilter(null, null, null, "a")).getPageSize()).isEqualTo(100);
     }
 
     @Test
     void listRefusesUnknownSortFieldsStatusesAndLongSearches() throws Exception {
-        mvc.perform(get("/api/employees").param("sort", "passwordHash")).andExpect(status().isBadRequest())
+        mvc.perform(get("/api/employees").with(asAdmin()).param("sort", "passwordHash")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Malformed request"));
-        mvc.perform(get("/api/employees").param("status", "RETIRED")).andExpect(status().isBadRequest())
+        mvc.perform(get("/api/employees").with(asAdmin()).param("status", "RETIRED")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Parameter 'status' has an invalid value."));
-        mvc.perform(get("/api/employees").param("search", "x".repeat(101))).andExpect(status().isBadRequest())
+        mvc.perform(get("/api/employees").with(asAdmin()).param("search", "x".repeat(101))).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.search").exists());
 
         verifyNoInteractions(employeeService);
@@ -147,9 +158,9 @@ class EmployeeControllerTest {
     void updateReturnsTheChangedEmployee() throws Exception {
         when(employeeService.update(eq(5L), any())).thenReturn(ASHA);
 
-        mvc.perform(put("/api/employees/5").contentType(MediaType.APPLICATION_JSON).content(ASHA_JSON))
+        mvc.perform(put("/api/employees/5").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content(ASHA_JSON))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(5));
-        mvc.perform(put("/api/employees/5").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(put("/api/employees/5").with(asAdmin()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -158,10 +169,14 @@ class EmployeeControllerTest {
         doThrow(new BusinessRuleException("This employee still manages others."))
                 .when(employeeService).deactivate(1L);
 
-        mvc.perform(delete("/api/employees/5")).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/employees/1")).andExpect(status().isUnprocessableContent())
+        mvc.perform(delete("/api/employees/5").with(asAdmin())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/employees/1").with(asAdmin())).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("This employee still manages others."));
         verify(employeeService).deactivate(5L);
+    }
+
+    private RequestPostProcessor asAdmin() {
+        return tokens.as(99L, Role.ADMIN);
     }
 
     private Pageable capturePageable(EmployeeFilter expectedFilter) {

@@ -1,4 +1,9 @@
 # TEST: used by the automated tests only. The tables come from the same Flyway migrations as on MySQL.
+app:
+  security:
+    # A key for the tests only. It signs nothing outside them, so it may be written down here.
+    jwt-secret: dGVzdC1vbmx5LWtleS1mb3ItdGhlLWxlYXZlLWFwaS10ZXN0cw==
+
 spring:
   datasource:
     # MODE=MySQL makes H2 accept MySQL's syntax; the other two make names behave as on MySQL.

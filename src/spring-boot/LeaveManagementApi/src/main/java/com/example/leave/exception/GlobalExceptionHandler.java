@@ -18,6 +18,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -87,6 +89,37 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> handleConcurrencyFailure(ConcurrencyFailureException ex, WebRequest request) {
         return respond(ex, HttpStatus.CONFLICT, "Changed by someone else",
                 "The data was changed at the same time. Load it again and retry.", request);
+    }
+
+    /**
+     * Handles a request without a valid token: none, expired, or not signed by this application. The
+     * reason is logged but not returned, as it would help someone forging tokens.
+     *
+     * @param ex      why authentication failed
+     * @param request the current request
+     * @return a 401 response
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
+        log.info("Authentication failed: {}", ex.getMessage());
+        ResponseEntity<Object> response = respond(ex, HttpStatus.UNAUTHORIZED, "Not authenticated",
+                "Log in and send the token as 'Authorization: Bearer <token>'.", request);
+        // Tells the client which kind of credentials the API expects.
+        return ResponseEntity.status(response.getStatusCode()).header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(response.getBody());
+    }
+
+    /**
+     * Handles a valid user whose role does not allow the request.
+     *
+     * @param ex      the refusal
+     * @param request the current request
+     * @return a 403 response
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        return respond(ex, HttpStatus.FORBIDDEN, "Access denied",
+                "You are not allowed to do this.", request);
     }
 
     /**

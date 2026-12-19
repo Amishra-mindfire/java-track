@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,6 +46,8 @@ import jakarta.validation.constraints.NotNull;
  * controller that fails on request. {@code @WebMvcTest} starts only the web layer, without a database.
  */
 @WebMvcTest(GlobalExceptionHandlerTest.FailingController.class)
+// Security filters are left out: this test is about error responses, not about access.
+@AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandlerTest.FailingController.class)
 @ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {

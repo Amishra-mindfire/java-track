@@ -60,6 +60,12 @@ class ProfileConfigurationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"dev", "qa", "prod"})
+    void noProfileContainsATokenKey(String profile) {
+        assertRequiresVariable(load(profile), "app.security.jwt-secret", "JWT_SECRET");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"qa", "prod"})
     void serverProfilesHaveNoDefaultDatabase(String profile) {
         StandardEnvironment environment = load(profile);
