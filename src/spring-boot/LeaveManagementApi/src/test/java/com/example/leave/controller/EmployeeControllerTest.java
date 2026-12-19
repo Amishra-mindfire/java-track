@@ -109,8 +109,8 @@ class EmployeeControllerTest {
 
     @Test
     void getReturnsTheEmployeeOr404() throws Exception {
-        when(employeeService.get(5L)).thenReturn(ASHA);
-        when(employeeService.get(6L)).thenThrow(new ResourceNotFoundException("Employee", 6L));
+        when(employeeService.get(eq(5L), any())).thenReturn(ASHA);
+        when(employeeService.get(eq(6L), any())).thenThrow(new ResourceNotFoundException("Employee", 6L));
 
         mvc.perform(get("/api/employees/5").with(asAdmin())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("asha@example.com"));
@@ -122,7 +122,7 @@ class EmployeeControllerTest {
 
     @Test
     void listPassesFiltersPageAndSortToTheService() throws Exception {
-        when(employeeService.list(any(), any())).thenReturn(new PageResponse<>(List.of(ASHA), 2, 10, 21, 3));
+        when(employeeService.list(any(), any(), any())).thenReturn(new PageResponse<>(List.of(ASHA), 2, 10, 21, 3));
 
         mvc.perform(get("/api/employees").with(asAdmin()).param("department", " Engineering ").param("status", "ACTIVE")
                         .param("managerId", "1").param("search", "asha")
@@ -174,12 +174,12 @@ class EmployeeControllerTest {
     @Test
     void deleteReturns204OrTheBrokenRule() throws Exception {
         doThrow(new BusinessRuleException("This employee still manages others."))
-                .when(employeeService).deactivate(1L);
+                .when(employeeService).deactivate(eq(1L), any());
 
         mvc.perform(delete("/api/employees/5").with(asAdmin())).andExpect(status().isNoContent());
         mvc.perform(delete("/api/employees/1").with(asAdmin())).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("This employee still manages others."));
-        verify(employeeService).deactivate(5L);
+        verify(employeeService).deactivate(eq(5L), any());
     }
 
     private RequestPostProcessor asAdmin() {
@@ -188,7 +188,7 @@ class EmployeeControllerTest {
 
     private Pageable capturePageable(EmployeeFilter expectedFilter) {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(employeeService).list(eq(expectedFilter), pageable.capture());
+        verify(employeeService).list(eq(expectedFilter), pageable.capture(), any());
         return pageable.getValue();
     }
 }

@@ -85,10 +85,10 @@ class EmployeeApiTest {
 
         // Meera cannot leave while Asha reports to her, nor report to Asha.
         mvc.perform(delete("/api/employees/{id}", manager).with(admin)).andExpect(status().isUnprocessableContent());
-        mvc.perform(withBody(put("/api/employees/{id}", manager).with(admin), "Meera", "meera@example.com", asha, false))
+        mvc.perform(withJson(put("/api/employees/{id}", manager).with(admin), details("Meera", "meera@example.com", asha)))
                 .andExpect(status().isUnprocessableContent());
 
-        mvc.perform(withBody(put("/api/employees/{id}", asha).with(admin), "Asha", "asha.new@example.com", null, false))
+        mvc.perform(withJson(put("/api/employees/{id}", asha).with(admin), details("Asha", "asha.new@example.com", null)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("asha.new@example.com"))
                 .andExpect(jsonPath("$.manager").isEmpty());
@@ -97,30 +97,85 @@ class EmployeeApiTest {
     }
 
     @Test
+    void employeesSeeOnlyThemselvesAndManagersOnlyTheirTeam() throws Exception {
+        int meera = create("Meera", "meera@example.com", null);
+        int asha = create("Asha", "asha@example.com", meera, "EMPLOYEE");
+        int ravi = create("Ravi", "ravi@example.com", null, "EMPLOYEE");
+        RequestPostProcessor asAsha = logIn("asha@example.com");
+        RequestPostProcessor asMeera = logIn("meera@example.com");
+
+        mvc.perform(get("/api/employees/me").with(asAsha)).andExpect(jsonPath("$.id").value(asha));
+        mvc.perform(get("/api/employees/{id}", meera).with(asAsha)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/employees").with(asAsha)).andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/employees").with(asMeera))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(asha));
+        mvc.perform(get("/api/employees/{id}", asha).with(asMeera)).andExpect(status().isOk());
+        mvc.perform(get("/api/employees/{id}", ravi).with(asMeera)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/employees/{id}", asha).with(asMeera)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anEmployeeCannotBeAssignedToAColleagueWithoutAManagingRole() throws Exception {
+        int ravi = create("Ravi", "ravi@example.com", null, "EMPLOYEE");
+
+        mvc.perform(withJson(post("/api/employees").with(admin), newEmployee("Asha", "asha@example.com", ravi, "MANAGER")))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(put("/api/employees/{id}/role", ravi).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"MANAGER\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MANAGER"));
+        mvc.perform(withJson(post("/api/employees").with(admin), newEmployee("Asha", "asha@example.com", ravi, "MANAGER")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void theSameEmailInOtherLettersIsRefused() throws Exception {
         create("Asha", "asha@example.com", null);
 
-        mvc.perform(withBody(post("/api/employees").with(admin), "Other", "ASHA@Example.com", null, true))
+        mvc.perform(withJson(post("/api/employees").with(admin), newEmployee("Other", "ASHA@Example.com", null, "MANAGER")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("This email is already in use."));
     }
 
     private int create(String firstName, String email, Integer managerId) throws Exception {
-        String json = mvc.perform(withBody(post("/api/employees").with(admin), firstName, email, managerId, true))
+        return create(firstName, email, managerId, "MANAGER");
+    }
+
+    private int create(String firstName, String email, Integer managerId, String role) throws Exception {
+        String json = mvc.perform(withJson(post("/api/employees").with(admin),
+                        newEmployee(firstName, email, managerId, role)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(json, "$.id");
     }
 
-    /** Adds an employee's details; for creating, wrapped together with a role and a password. */
-    private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder request, String firstName,
-                                                          String email, Integer managerId, boolean create) {
-        String details = """
+    /** Logs in through the API and returns a way to send the token. */
+    private RequestPostProcessor logIn(String email) throws Exception {
+        String json = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"%s\", \"password\": \"Welcome@2027\"}".formatted(email)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(json, "$.accessToken");
+        return request -> {
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+            return request;
+        };
+    }
+
+    /** JSON with an employee's details, as sent to update them. */
+    private static String details(String firstName, String email, Integer managerId) {
+        return """
                 {"firstName": "%s", "lastName": "Rao", "email": "%s", "department": "Engineering",
                  "designation": "Developer", "joiningDate": "2024-04-01", "managerId": %s}"""
                 .formatted(firstName, email, managerId);
-        String body = create
-                ? "{\"employee\": " + details + ", \"role\": \"MANAGER\", \"password\": \"Welcome@2027\"}"
-                : details;
-        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /** JSON for creating an employee: their details, a role and a first password. */
+    private static String newEmployee(String firstName, String email, Integer managerId, String role) {
+        return "{\"employee\": %s, \"role\": \"%s\", \"password\": \"Welcome@2027\"}"
+                .formatted(details(firstName, email, managerId), role);
+    }
+
+    private static MockHttpServletRequestBuilder withJson(MockHttpServletRequestBuilder request, String json) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(json);
     }
 }

@@ -18,14 +18,17 @@ import com.example.leave.dto.EmployeeResponse;
 import com.example.leave.dto.PageResponse;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 import com.example.leave.entity.UserAccount;
 import com.example.leave.exception.BusinessRuleException;
 import com.example.leave.exception.DuplicateResourceException;
+import com.example.leave.exception.ForbiddenException;
 import com.example.leave.exception.ResourceNotFoundException;
 import com.example.leave.mapper.EmployeeMapper;
 import com.example.leave.repository.EmployeeRepository;
 import com.example.leave.repository.EmployeeSpecifications;
 import com.example.leave.repository.UserAccountRepository;
+import com.example.leave.security.AuthenticatedUser;
 
 /**
  * Default implementation of {@link EmployeeService}.
@@ -74,13 +77,27 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public EmployeeResponse get(Long id) {
-        return employeeMapper.toResponse(findEmployee(id));
+    public EmployeeResponse get(Long id, AuthenticatedUser user) {
+        Employee employee = findEmployee(id);
+        boolean allowed = user.isAdmin()
+                || employee.getId().equals(user.employeeId())
+                || (employee.getManager() != null && employee.getManager().getId().equals(user.employeeId()));
+        if (!allowed) {
+            throw new ForbiddenException("You can see only your own details and those of your team.");
+        }
+        return employeeMapper.toResponse(employee);
     }
 
     @Override
-    public PageResponse<EmployeeResponse> list(EmployeeFilter filter, Pageable pageable) {
-        return PageResponse.of(employeeRepository.findAll(EmployeeSpecifications.matching(filter), pageable)
+    public PageResponse<EmployeeResponse> list(EmployeeFilter filter, Pageable pageable, AuthenticatedUser user) {
+        EmployeeFilter allowed = filter;
+        if (!user.isAdmin()) {
+            if (filter.managerId() != null && !filter.managerId().equals(user.employeeId())) {
+                throw new ForbiddenException("You can list only your own team.");
+            }
+            allowed = new EmployeeFilter(filter.department(), filter.status(), user.employeeId(), filter.search());
+        }
+        return PageResponse.of(employeeRepository.findAll(EmployeeSpecifications.matching(allowed), pageable)
                 .map(employeeMapper::toResponse));
     }
 
@@ -100,7 +117,29 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
-    public void deactivate(Long id) {
+    public EmployeeResponse changeRole(Long id, Role role, AuthenticatedUser user) {
+        if (id.equals(user.employeeId())) {
+            // Otherwise the last administrator could lock everyone out.
+            throw new BusinessRuleException("You cannot change your own role.");
+        }
+        // Locked, so nobody is assigned to them while they lose the right to manage.
+        Employee employee = employeeRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", id));
+        if (role == Role.EMPLOYEE && employeeRepository.existsByManagerIdAndStatus(id, EmployeeStatus.ACTIVE)) {
+            throw new BusinessRuleException(
+                    "This employee still manages others. Assign them to a different manager first.");
+        }
+        employee.changeRole(role);
+        log.info("Employee {} now has role {}", id, role);
+        return employeeMapper.toResponse(employee);
+    }
+
+    @Override
+    @Transactional
+    public void deactivate(Long id, AuthenticatedUser user) {
+        if (id.equals(user.employeeId())) {
+            throw new BusinessRuleException("You cannot deactivate yourself.");
+        }
         // Locked like in findManager(), so nobody can be assigned to this manager at the same moment.
         Employee employee = employeeRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", id));
@@ -136,7 +175,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         return manager;
     }
 
-    /** Finds a manager and locks the row, so that they cannot be deactivated at the same moment. */
+    /** Finds a manager and locks the row, so that they cannot be deactivated or demoted at the same moment. */
     private Employee findManager(Long managerId) {
         if (managerId == null) {
             return null;
@@ -146,6 +185,10 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .orElseThrow(() -> new BusinessRuleException("Manager " + managerId + " does not exist."));
         if (!manager.isActive()) {
             throw new BusinessRuleException("Manager " + managerId + " no longer works for the company.");
+        }
+        if (!manager.canManage()) {
+            // A manager approves leave, which the EMPLOYEE role may not do.
+            throw new BusinessRuleException("Employee " + managerId + " does not have the MANAGER or ADMIN role.");
         }
         return manager;
     }
