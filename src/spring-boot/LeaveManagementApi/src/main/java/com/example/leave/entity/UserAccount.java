@@ -2,16 +2,15 @@ package com.example.leave.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 /**
- * An employee's login: the password hash and the role. The login name is the employee's email, and
- * whether the login works follows from the employee's status, so neither is stored a second time.
+ * An employee's login. It holds only the password hash: the login name is the employee's email, the
+ * role is on the employee, and whether the login works follows from the employee's status. Nothing
+ * is stored twice.
  */
 @Entity
 @Table(name = "user_accounts")
@@ -25,10 +24,6 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false, length = 100)
     private String passwordHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private Role role;
-
     /** For JPA. */
     protected UserAccount() {
     }
@@ -36,12 +31,17 @@ public class UserAccount extends BaseEntity {
     /**
      * @param employee     the person who logs in
      * @param passwordHash hash of their password, never the password itself
-     * @param role         what they are allowed to do
      */
-    public UserAccount(Employee employee, String passwordHash, Role role) {
+    public UserAccount(Employee employee, String passwordHash) {
         this.employee = employee;
         this.passwordHash = passwordHash;
-        this.role = role;
+    }
+
+    /**
+     * @param passwordHash hash of the new password
+     */
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     /**
@@ -56,12 +56,5 @@ public class UserAccount extends BaseEntity {
      */
     public String getPasswordHash() {
         return passwordHash;
-    }
-
-    /**
-     * @return what the user is allowed to do
-     */
-    public Role getRole() {
-        return role;
     }
 }

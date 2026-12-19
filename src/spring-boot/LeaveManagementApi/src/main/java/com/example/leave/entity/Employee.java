@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
  * <p>
  * The manager is also an employee, so the table refers to itself. Login data is in
  * {@link UserAccount}, which keeps password hashes out of everything that only needs the profile.
+ * The role is here rather than there, because lists of employees show it.
  */
 @Entity
 @Table(name = "employees")
@@ -45,6 +46,11 @@ public class Employee extends BaseEntity {
     @Column(nullable = false, length = 20)
     private EmployeeStatus status;
 
+    /** What the employee is allowed to do in the application. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role;
+
     /**
      * Who approves this employee's leave, or null if an admin does. {@code LAZY} loads the manager
      * only when used; otherwise each employee would pull in their whole chain of managers.
@@ -58,7 +64,7 @@ public class Employee extends BaseEntity {
     }
 
     /**
-     * Creates a new, active employee.
+     * Creates a new, active employee with the role {@link Role#EMPLOYEE}.
      *
      * @param firstName   first name
      * @param lastName    last name
@@ -72,6 +78,7 @@ public class Employee extends BaseEntity {
                     LocalDate joiningDate, Employee manager) {
         update(firstName, lastName, email, department, designation, joiningDate, manager);
         this.status = EmployeeStatus.ACTIVE;
+        this.role = Role.EMPLOYEE;
     }
 
     /**
@@ -98,6 +105,13 @@ public class Employee extends BaseEntity {
     }
 
     /**
+     * @param role what the employee is allowed to do from now on
+     */
+    public void changeRole(Role role) {
+        this.role = role;
+    }
+
+    /**
      * Marks the employee as having left the company.
      */
     public void deactivate() {
@@ -109,6 +123,13 @@ public class Employee extends BaseEntity {
      */
     public boolean isActive() {
         return status == EmployeeStatus.ACTIVE;
+    }
+
+    /**
+     * @return whether the role allows approving other people's leave
+     */
+    public boolean canManage() {
+        return role == Role.MANAGER || role == Role.ADMIN;
     }
 
     /**
@@ -165,6 +186,13 @@ public class Employee extends BaseEntity {
      */
     public EmployeeStatus getStatus() {
         return status;
+    }
+
+    /**
+     * @return what the employee is allowed to do
+     */
+    public Role getRole() {
+        return role;
     }
 
     /**

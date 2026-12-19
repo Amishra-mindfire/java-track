@@ -22,6 +22,7 @@ import org.springframework.data.domain.Sort;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.entity.Employee;
 import com.example.leave.entity.EmployeeStatus;
+import com.example.leave.entity.Role;
 
 import jakarta.persistence.LockModeType;
 
@@ -52,6 +53,7 @@ class EmployeeRepositoryTest {
 
         assertThat(found.getEmail()).isEqualTo("asha@example.com");
         assertThat(found.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+        assertThat(found.getRole()).isEqualTo(Role.EMPLOYEE);
         assertThat(found.getManager().getId()).isEqualTo(manager.getId());
         assertThat(found.getCreatedAt()).isNotNull();
         assertThat(found.getUpdatedAt()).isNotNull();

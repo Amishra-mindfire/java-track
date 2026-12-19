@@ -32,7 +32,8 @@ class UserAccountRepositoryTest {
     @BeforeEach
     void saveAnEmployeeWithALogin() {
         employee = entityManager.persist(employee("asha@example.com", null));
-        repository.saveAndFlush(new UserAccount(employee, "hash", Role.EMPLOYEE));
+        employee.changeRole(Role.MANAGER);
+        repository.saveAndFlush(new UserAccount(employee, "hash"));
     }
 
     @Test
@@ -41,15 +42,16 @@ class UserAccountRepositoryTest {
 
         UserAccount found = repository.findByEmail("asha@example.com").orElseThrow();
 
-        assertThat(found.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(found.getPasswordHash()).isEqualTo("hash");
         // Already loaded by JOIN FETCH, so reading the employee needs no second query.
         assertThat(Hibernate.isInitialized(found.getEmployee())).isTrue();
+        assertThat(found.getEmployee().getRole()).isEqualTo(Role.MANAGER);
         assertThat(repository.findByEmail("nobody@example.com")).isEmpty();
     }
 
     @Test
     void anEmployeeCannotHaveTwoLogins() {
-        assertThatThrownBy(() -> repository.saveAndFlush(new UserAccount(employee, "hash", Role.ADMIN)))
+        assertThatThrownBy(() -> repository.saveAndFlush(new UserAccount(employee, "other hash")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
