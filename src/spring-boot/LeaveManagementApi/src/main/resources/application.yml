@@ -19,6 +19,16 @@ spring:
       pageable:
         # Larger page sizes are reduced to this, so one request cannot load a whole table.
         max-page-size: 100
+  mail:
+    # Mailpit, in every environment: it catches the emails and shows them in a web inbox (port 8025),
+    # and delivers nothing. Never point MAIL_HOST at a real mail server: these emails are only simulated.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      # Milliseconds. The defaults wait forever, so a mail server that hangs would block a thread for good.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 server:
   # The PORT environment variable overrides the default.
@@ -44,6 +54,9 @@ app:
       CASUAL: 12
       SICK: 10
       EARNED: 15
+  # Bound to NotificationProperties.
+  notifications:
+    from: ${MAIL_FROM:no-reply@leave-management.example}
   # The first administrator, created at startup while there is none. Bound to AdminProperties.
   admin:
     email: ${ADMIN_EMAIL:}
@@ -59,6 +72,10 @@ logging:
     org.hibernate.orm.jdbc.error: OFF
 
 management:
+  health:
+    mail:
+      # Emails are optional: without the mail server the API works, so it must not be reported as down.
+      enabled: false
   endpoints:
     web:
       exposure:

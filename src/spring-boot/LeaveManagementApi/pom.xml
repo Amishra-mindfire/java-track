@@ -50,6 +50,12 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- Sends the notification emails over SMTP. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Spring Data JPA with Hibernate, transactions and the HikariCP connection pool. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -55,6 +55,15 @@ class ProfileConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "qa", "prod"})
+    void everyProfileSendsEmailsToMailpitOnThisMachine(String profile) {
+        StandardEnvironment environment = load(profile);
+
+        assertThat(environment.getProperty("spring.mail.host")).isEqualTo("localhost");
+        assertThat(environment.getProperty("spring.mail.port")).isEqualTo("1025");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "qa", "prod"})
     void noProfileContainsADatabasePassword(String profile) {
         assertRequiresVariable(load(profile), "spring.datasource.password", "DB_PASSWORD");
     }
