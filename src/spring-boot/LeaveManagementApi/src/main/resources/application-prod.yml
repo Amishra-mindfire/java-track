@@ -9,6 +9,13 @@ spring:
       # Most database connections open at once; further requests wait for a free one.
       maximum-pool-size: ${DB_POOL_SIZE:10}
 
+# No public description of every endpoint on the live system.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 logging:
   level:
     root: WARN

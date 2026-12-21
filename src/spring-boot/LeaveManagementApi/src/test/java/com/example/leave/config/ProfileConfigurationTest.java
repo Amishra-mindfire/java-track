@@ -62,6 +62,14 @@ class ProfileConfigurationTest {
         assertThat(environment.getProperty("spring.mail.port")).isEqualTo("1025");
     }
 
+    @Test
+    void onlyProdHidesTheApiDocumentation() {
+        assertThat(load("prod").getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
+        assertThat(load("prod").getProperty("springdoc.swagger-ui.enabled")).isEqualTo("false");
+        assertThat(load("dev").getProperty("springdoc.api-docs.enabled")).isNull();
+        assertThat(load("qa").getProperty("springdoc.api-docs.enabled")).isNull();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"dev", "qa", "prod"})
     void noProfileContainsADatabasePassword(String profile) {

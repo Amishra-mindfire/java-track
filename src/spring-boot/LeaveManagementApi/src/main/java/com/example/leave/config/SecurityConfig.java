@@ -17,7 +17,7 @@ import com.example.leave.security.ProblemDetailSecurityHandler;
 /**
  * Who may call what.
  * <p>
- * Every request needs a valid token, except logging in and the health check. Which role may use an
+ * Every request needs a valid token, except logging in, the health check and the API documentation. Which role may use an
  * endpoint is declared on the endpoint with {@code @PreAuthorize}, which {@code @EnableMethodSecurity}
  * turns on; whose data a user may see is checked in the services.
  */
@@ -42,6 +42,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
+                        // The API documentation. PROD switches it off, so there these addresses find nothing.
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter()))

@@ -20,6 +20,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.example.leave.dto.ChangeRoleRequest;
 import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
@@ -41,6 +45,7 @@ import jakarta.validation.constraints.Size;
  * {@code @PreAuthorize} states which roles may call each endpoint; others get 403 before the method runs.
  * Whose data a manager or employee may see is checked by the service.
  */
+@Tag(name = "Employees", description = "Employees, their managers and roles")
 @RestController
 @RequestMapping("/api/employees")
 public class EmployeeController {
@@ -64,6 +69,10 @@ public class EmployeeController {
      * @param request their details, role and first password
      * @return 201 with the employee, and their address in the {@code Location} header
      */
+    @Operation(summary = "Add an employee with their login", description = "ADMIN only. The employee starts ACTIVE; their manager must have the MANAGER or ADMIN role.")
+    @ApiResponse(responseCode = "201", description = "Created; the Location header has its address")
+    @ApiResponse(responseCode = "409", description = "The email is already in use")
+    @ApiResponse(responseCode = "422", description = "The manager does not exist, has left, or cannot manage")
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody CreateEmployeeRequest request) {
@@ -78,6 +87,7 @@ public class EmployeeController {
      * @param user the logged-in user
      * @return their details
      */
+    @Operation(summary = "Your own details", description = "Any role.")
     @GetMapping("/me")
     public EmployeeResponse me(AuthenticatedUser user) {
         return employeeService.get(user.employeeId(), user);
@@ -90,6 +100,9 @@ public class EmployeeController {
      * @param user the logged-in user
      * @return the employee
      */
+    @Operation(summary = "One employee", description = "ADMIN: anyone. MANAGER: themselves and their direct reports. EMPLOYEE: themselves.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such employee")
     @GetMapping("/{id}")
     public EmployeeResponse get(@PathVariable Long id, AuthenticatedUser user) {
         return employeeService.get(id, user);
@@ -107,6 +120,7 @@ public class EmployeeController {
      * @param user       the logged-in user
      * @return one page of employees
      */
+    @Operation(summary = "List employees", description = "ADMIN: everyone. MANAGER: only their direct reports. Filters are combined; sort by id, firstName, lastName, email, department, designation, joiningDate or status.")
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public PageResponse<EmployeeResponse> list(
@@ -129,6 +143,11 @@ public class EmployeeController {
      * @param request the complete new details
      * @return the changed employee
      */
+    @Operation(summary = "Replace an employee's details", description = "ADMIN only. All fields are required; the role and status change through their own endpoints.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such employee")
+    @ApiResponse(responseCode = "409", description = "The email belongs to someone else")
+    @ApiResponse(responseCode = "422", description = "The manager is not allowed, or reports to this employee")
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public EmployeeResponse update(@PathVariable Long id, @Valid @RequestBody EmployeeRequest request) {
@@ -143,6 +162,10 @@ public class EmployeeController {
      * @param user    the logged-in administrator
      * @return the changed employee
      */
+    @Operation(summary = "Give an employee another role", description = "ADMIN only. Not your own role; not EMPLOYEE while they still manage others.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such employee")
+    @ApiResponse(responseCode = "422", description = "Not allowed for this employee")
     @PutMapping("/{id}/role")
     @PreAuthorize("hasRole('ADMIN')")
     public EmployeeResponse changeRole(@PathVariable Long id, @Valid @RequestBody ChangeRoleRequest request,
@@ -156,6 +179,10 @@ public class EmployeeController {
      * @param id   employee ID
      * @param user the logged-in administrator
      */
+    @Operation(summary = "Mark an employee as having left", description = "ADMIN only. Their data is kept and their pending leave is cancelled. Calling it again changes nothing.")
+    @ApiResponse(responseCode = "204", description = "Deactivated")
+    @ApiResponse(responseCode = "404", description = "No such employee")
+    @ApiResponse(responseCode = "422", description = "It is you, or active employees still report to them")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.NO_CONTENT)

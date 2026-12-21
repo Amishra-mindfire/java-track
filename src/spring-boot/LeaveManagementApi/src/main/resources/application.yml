@@ -65,6 +65,16 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
 
+# API documentation: JSON at /v3/api-docs, Swagger UI at /swagger-ui.html.
+springdoc:
+  swagger-ui:
+    # Keeps the token from "Authorize" when the page is reloaded.
+    persist-authorization: true
+    tags-sorter: alpha
+    display-request-duration: true
+  # Lists endpoints in the order of the controllers instead of alphabetically.
+  writer-with-order-by-keys: false
+
 logging:
   pattern:
     # Adds the request ID, set by RequestLoggingFilter, to every log line; "-" outside a request.

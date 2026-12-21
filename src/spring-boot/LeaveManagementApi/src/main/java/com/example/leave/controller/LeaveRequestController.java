@@ -23,6 +23,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.example.leave.dto.DecisionRequest;
 import com.example.leave.dto.LeaveRequestFilter;
 import com.example.leave.dto.LeaveRequestRequest;
@@ -42,6 +46,7 @@ import jakarta.validation.Valid;
  * Endpoints for leave requests and their approval. Every role can apply; approving and rejecting need
  * the MANAGER or ADMIN role. The service decides whose requests a user may see, change or decide on.
  */
+@Tag(name = "Leave requests", description = "Applying for leave and the approval workflow")
 @RestController
 @RequestMapping("/api/leave-requests")
 public class LeaveRequestController {
@@ -66,6 +71,10 @@ public class LeaveRequestController {
      * @param user    the logged-in user
      * @return 201 with the pending request and its address
      */
+    @Operation(summary = "Apply for leave", description = "Any role, for themselves. Weekends are not counted; the request must fit the available days.")
+    @ApiResponse(responseCode = "201", description = "Created as PENDING")
+    @ApiResponse(responseCode = "409", description = "Overlaps another pending or approved request")
+    @ApiResponse(responseCode = "422", description = "Starts in the past, spans two years, is only a weekend, or needs more days than are available")
     @PostMapping
     public ResponseEntity<LeaveRequestResponse> apply(@Valid @RequestBody LeaveRequestRequest request,
                                                       AuthenticatedUser user) {
@@ -81,6 +90,9 @@ public class LeaveRequestController {
      * @param user the logged-in user
      * @return the request
      */
+    @Operation(summary = "One leave request", description = "ADMIN: any. MANAGER: their own and their direct reports'. EMPLOYEE: their own.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such request")
     @GetMapping("/{id}")
     public LeaveRequestResponse get(@PathVariable Long id, AuthenticatedUser user) {
         return leaveRequestService.get(id, user);
@@ -98,6 +110,7 @@ public class LeaveRequestController {
      * @param user       the logged-in user
      * @return one page of requests
      */
+    @Operation(summary = "List leave requests", description = "ADMIN: all. MANAGER: their own and their direct reports'. EMPLOYEE: their own. Newest start date first by default.")
     @GetMapping
     public PageResponse<LeaveRequestResponse> list(
             @RequestParam(required = false) Long employeeId,
@@ -122,6 +135,11 @@ public class LeaveRequestController {
      * @param user    the logged-in user
      * @return the changed request
      */
+    @Operation(summary = "Change your pending request", description = "The employee who applied, while it is PENDING. Same checks as applying.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such request")
+    @ApiResponse(responseCode = "409", description = "No longer pending, or overlaps another request")
+    @ApiResponse(responseCode = "422", description = "Breaks a leave rule")
     @PutMapping("/{id}")
     public LeaveRequestResponse update(@PathVariable Long id, @Valid @RequestBody LeaveRequestRequest request,
                                        AuthenticatedUser user) {
@@ -134,6 +152,10 @@ public class LeaveRequestController {
      * @param id   request ID
      * @param user the logged-in user
      */
+    @Operation(summary = "Delete your pending request", description = "The employee who applied, while it is PENDING. Decided requests are kept; cancel approved leave instead.")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "404", description = "No such request")
+    @ApiResponse(responseCode = "409", description = "No longer pending")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id, AuthenticatedUser user) {
@@ -148,6 +170,10 @@ public class LeaveRequestController {
      * @param user    the logged-in user
      * @return the approved request
      */
+    @Operation(summary = "Approve a request", description = "The employee's manager or an ADMIN, never on their own leave. Takes the days from the balance and emails the employee.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such request")
+    @ApiResponse(responseCode = "409", description = "Already decided")
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
     public LeaveRequestResponse approve(@PathVariable Long id,
@@ -164,6 +190,10 @@ public class LeaveRequestController {
      * @param user    the logged-in user
      * @return the rejected request
      */
+    @Operation(summary = "Reject a request", description = "The employee's manager or an ADMIN, never on their own leave. A reason is required; the employee is emailed.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such request")
+    @ApiResponse(responseCode = "409", description = "Already decided")
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
     public LeaveRequestResponse reject(@PathVariable Long id, @Valid @RequestBody RejectionRequest request,
@@ -178,6 +208,10 @@ public class LeaveRequestController {
      * @param user the logged-in user
      * @return the cancelled request
      */
+    @Operation(summary = "Cancel your request", description = "The employee who applied: a PENDING request, or APPROVED leave that has not started, which gives its days back.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such request")
+    @ApiResponse(responseCode = "409", description = "Rejected, already cancelled, or the leave has started")
     @PostMapping("/{id}/cancel")
     public LeaveRequestResponse cancel(@PathVariable Long id, AuthenticatedUser user) {
         return leaveRequestService.cancel(id, user);

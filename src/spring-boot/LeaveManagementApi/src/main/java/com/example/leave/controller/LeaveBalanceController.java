@@ -8,6 +8,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.example.leave.dto.LeaveBalanceResponse;
 import com.example.leave.security.AuthenticatedUser;
 import com.example.leave.service.LeaveBalanceService;
@@ -18,6 +22,7 @@ import jakarta.validation.constraints.Min;
 /**
  * Endpoints for leave balances. Open to every role; the service limits whose balances a user sees.
  */
+@Tag(name = "Leave balances", description = "Days per leave type and year")
 @RestController
 @RequestMapping("/api/employees")
 public class LeaveBalanceController {
@@ -40,6 +45,7 @@ public class LeaveBalanceController {
      * @param user the logged-in user
      * @return one balance per leave type
      */
+    @Operation(summary = "Your leave balances", description = "Any role. One balance per leave type: total, used, pending and available days.")
     @GetMapping("/me/leave-balances")
     public List<LeaveBalanceResponse> mine(@RequestParam(required = false) @Min(value = 2000, message = YEAR)
                                            @Max(value = 2100, message = YEAR) Integer year,
@@ -55,6 +61,9 @@ public class LeaveBalanceController {
      * @param user the logged-in user
      * @return one balance per leave type
      */
+    @Operation(summary = "An employee's leave balances", description = "ADMIN: anyone. MANAGER: themselves and their direct reports. EMPLOYEE: themselves.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "No such employee")
     @GetMapping("/{id}/leave-balances")
     public List<LeaveBalanceResponse> ofEmployee(@PathVariable Long id,
                                                  @RequestParam(required = false) @Min(value = 2000, message = YEAR)
