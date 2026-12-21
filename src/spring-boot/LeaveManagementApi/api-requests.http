@@ -1,0 +1,313 @@
+### Leave Management API: sample requests, in the order of a normal working day.
+#
+# How to use (IntelliJ IDEA HTTP Client):
+#   1. Start the app (see README) with MySQL running, and Mailpit to see the emails at http://localhost:8025.
+#   2. Set @adminEmail and @adminPassword below to your ADMIN_EMAIL and ADMIN_PASSWORD.
+#   3. Run the requests from top to bottom with the green arrows. Logins save their token, and new
+#      employees and leave requests save their ID, in variables that the requests below them use.
+#   4. A second run gets 409 when creating the employees, because their emails exist by then.
+#
+# The leave dates are in 2027. Move them forward if they are in the past when you run this file.
+# Every response has an X-Request-Id header: search the log for it to see what the request did.
+
+@host = http://localhost:8080
+@adminEmail = admin@example.com
+@adminPassword = Admin@12345
+
+########################################################################################################
+### 1. Health check (no login needed)
+GET {{host}}/actuator/health
+
+### 2. Log in as the administrator -> 200, saves adminToken
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+> {% client.global.set("adminToken", response.body.accessToken); %}
+
+########################################################################################################
+### 3. Add Meera, a manager -> 201, saves meeraId
+POST {{host}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employee": {
+    "firstName": "Meera",
+    "lastName": "Iyer",
+    "email": "meera@example.com",
+    "department": "Engineering",
+    "designation": "Engineering Manager",
+    "joiningDate": "2021-06-01"
+  },
+  "role": "MANAGER",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("meeraId", response.body.id); %}
+
+### 4. Add Asha, who reports to Meera -> 201, saves ashaId
+POST {{host}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employee": {
+    "firstName": "Asha",
+    "lastName": "Rao",
+    "email": "asha@example.com",
+    "department": "Engineering",
+    "designation": "Software Developer",
+    "joiningDate": "2024-04-01",
+    "managerId": {{meeraId}}
+  },
+  "role": "EMPLOYEE",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("ashaId", response.body.id); %}
+
+### 5. Add Ravi, in another team without a manager -> 201, saves raviId
+POST {{host}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employee": {
+    "firstName": "Ravi",
+    "lastName": "Das",
+    "email": "ravi@example.com",
+    "department": "Sales",
+    "designation": "Sales Analyst",
+    "joiningDate": "2023-01-16"
+  },
+  "role": "EMPLOYEE",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("raviId", response.body.id); %}
+
+### 6. List employees: filtered, sorted and paged -> 200
+GET {{host}}/api/employees?department=Engineering&status=ACTIVE&sort=joiningDate,desc&page=0&size=10
+Authorization: Bearer {{adminToken}}
+
+### 7. Search by name or email -> 200
+GET {{host}}/api/employees?search=asha
+Authorization: Bearer {{adminToken}}
+
+########################################################################################################
+### 8. Log in as Meera -> 200, saves meeraToken
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "meera@example.com",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("meeraToken", response.body.accessToken); %}
+
+### 9. Log in as Asha -> 200, saves ashaToken
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "asha@example.com",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("ashaToken", response.body.accessToken); %}
+
+### 10. Log in as Ravi -> 200, saves raviToken
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "ravi@example.com",
+  "password": "Welcome@2027"
+}
+
+> {% client.global.set("raviToken", response.body.accessToken); %}
+
+### 11. Asha: her own details -> 200
+GET {{host}}/api/employees/me
+Authorization: Bearer {{ashaToken}}
+
+### 12. Asha: her balances for 2027 -> 200: 12 casual, 10 sick, 15 earned days
+GET {{host}}/api/employees/me/leave-balances?year=2027
+Authorization: Bearer {{ashaToken}}
+
+### 13. Meera: her team, which is only Asha -> 200
+GET {{host}}/api/employees
+Authorization: Bearer {{meeraToken}}
+
+########################################################################################################
+### 14. Asha applies for a week of casual leave (Monday to Friday) -> 201 PENDING, 5 working days
+POST {{host}}/api/leave-requests
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "leaveType": "CASUAL",
+  "startDate": "2027-03-08",
+  "endDate": "2027-03-12",
+  "reason": "Family wedding"
+}
+
+> {% client.global.set("weddingLeaveId", response.body.id); %}
+
+### 15. Asha applies for leave that overlaps it -> 409 Conflict
+POST {{host}}/api/leave-requests
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "leaveType": "SICK",
+  "startDate": "2027-03-12",
+  "endDate": "2027-03-15",
+  "reason": "Doctor's appointment"
+}
+
+### 16. Asha asks for more casual days than she has left (7) -> 422
+POST {{host}}/api/leave-requests
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "leaveType": "CASUAL",
+  "startDate": "2027-05-03",
+  "endDate": "2027-05-14",
+  "reason": "Long holiday"
+}
+
+### 17. Asha applies for one day of sick leave -> 201, saves sickLeaveId
+POST {{host}}/api/leave-requests
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "leaveType": "SICK",
+  "startDate": "2027-04-05",
+  "endDate": "2027-04-05",
+  "reason": "Medical check-up"
+}
+
+> {% client.global.set("sickLeaveId", response.body.id); %}
+
+### 18. Ravi, from another team, tries to see Asha's request -> 403
+GET {{host}}/api/leave-requests/{{weddingLeaveId}}
+Authorization: Bearer {{raviToken}}
+
+### 19. Asha tries to approve her own request -> 403 (EMPLOYEE cannot approve)
+POST {{host}}/api/leave-requests/{{weddingLeaveId}}/approve
+Authorization: Bearer {{ashaToken}}
+
+########################################################################################################
+### 20. Meera: requests waiting for her decision -> 200
+GET {{host}}/api/leave-requests?status=PENDING&sort=startDate
+Authorization: Bearer {{meeraToken}}
+
+### 21. Meera approves the wedding leave -> 200 APPROVED, an email appears in Mailpit
+POST {{host}}/api/leave-requests/{{weddingLeaveId}}/approve
+Authorization: Bearer {{meeraToken}}
+Content-Type: application/json
+
+{
+  "comment": "Enjoy the wedding!"
+}
+
+### 22. Meera rejects the sick leave, with a reason -> 200 REJECTED, an email appears in Mailpit
+POST {{host}}/api/leave-requests/{{sickLeaveId}}/reject
+Authorization: Bearer {{meeraToken}}
+Content-Type: application/json
+
+{
+  "comment": "Please move it: that day is our release."
+}
+
+### 23. Approving it again -> 409, it is already decided
+POST {{host}}/api/leave-requests/{{weddingLeaveId}}/approve
+Authorization: Bearer {{meeraToken}}
+
+### 24. Asha's casual balance -> 200: 5 used, 7 available
+GET {{host}}/api/employees/me/leave-balances?year=2027
+Authorization: Bearer {{ashaToken}}
+
+### 25. Asha cancels the approved leave before it starts -> 200 CANCELLED, the 5 days come back
+POST {{host}}/api/leave-requests/{{weddingLeaveId}}/cancel
+Authorization: Bearer {{ashaToken}}
+
+### 26. Asha's requests, filtered by period -> 200
+GET {{host}}/api/leave-requests?from=2027-01-01&to=2027-12-31
+Authorization: Bearer {{ashaToken}}
+
+########################################################################################################
+### 27. Asha changes her password -> 204
+PUT {{host}}/api/auth/password
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Welcome@2027",
+  "newPassword": "Changed@2027"
+}
+
+### 28. The administrator makes Ravi a manager -> 200
+PUT {{host}}/api/employees/{{raviId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "role": "MANAGER"
+}
+
+### 29. The administrator corrects Ravi's details -> 200
+PUT {{host}}/api/employees/{{raviId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Ravi",
+  "lastName": "Das",
+  "email": "ravi.das@example.com",
+  "department": "Sales",
+  "designation": "Sales Manager",
+  "joiningDate": "2023-01-16"
+}
+
+### 30. Ravi leaves the company -> 204
+DELETE {{host}}/api/employees/{{raviId}}
+Authorization: Bearer {{adminToken}}
+
+########################################################################################################
+### 31. No token -> 401
+GET {{host}}/api/employees/me
+
+### 32. Wrong password -> 401, without saying which part was wrong
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "asha@example.com",
+  "password": "Wrong@2027"
+}
+
+### 33. Invalid input -> 400 with one message per field
+POST {{host}}/api/leave-requests
+Authorization: Bearer {{ashaToken}}
+Content-Type: application/json
+
+{
+  "leaveType": "CASUAL",
+  "startDate": "2027-03-12",
+  "endDate": "2027-03-08",
+  "reason": ""
+}
+
+### 34. Sorting by a field that is not allowed -> 400
+GET {{host}}/api/employees?sort=passwordHash
+Authorization: Bearer {{adminToken}}
