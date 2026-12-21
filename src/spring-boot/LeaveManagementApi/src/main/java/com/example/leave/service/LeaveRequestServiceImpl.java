@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.leave.aspect.AuditAction;
+import com.example.leave.aspect.Audited;
 import com.example.leave.dto.LeaveRequestFilter;
 import com.example.leave.dto.LeaveRequestRequest;
 import com.example.leave.dto.LeaveRequestResponse;
@@ -75,6 +77,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.APPLY_LEAVE)
     public LeaveRequestResponse apply(LeaveRequestRequest request, AuthenticatedUser user) {
         Employee employee = lockEmployee(user.employeeId());
         if (!employee.isActive()) {
@@ -105,6 +108,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.UPDATE_LEAVE)
     public LeaveRequestResponse update(Long id, LeaveRequestRequest request, AuthenticatedUser user) {
         LeaveRequest leave = findOwnPendingRequest(id, user, "changed");
         int days = checkedWorkingDays(leave.getEmployee(), request, id);
@@ -115,6 +119,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.DELETE_LEAVE)
     public void delete(Long id, AuthenticatedUser user) {
         LeaveRequest leave = findOwnPendingRequest(id, user, "deleted");
         requestRepository.delete(leave);
@@ -123,6 +128,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.APPROVE_LEAVE)
     public LeaveRequestResponse approve(Long id, String comment, AuthenticatedUser user) {
         LeaveRequest leave = findPendingRequestToDecide(id, user);
         // Both changes are in this transaction: if taking the days fails, the request stays pending.
@@ -136,6 +142,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.REJECT_LEAVE)
     public LeaveRequestResponse reject(Long id, String comment, AuthenticatedUser user) {
         LeaveRequest leave = findPendingRequestToDecide(id, user);
         leave.reject(employeeRepository.getReferenceById(user.employeeId()), comment, LocalDateTime.now(clock));
@@ -146,6 +153,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.CANCEL_LEAVE)
     public LeaveRequestResponse cancel(Long id, AuthenticatedUser user) {
         LeaveRequest leave = lockRequest(id);
         if (!AccessRules.isSelf(user, leave.getEmployee())) {

@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.leave.aspect.AuditAction;
+import com.example.leave.aspect.Audited;
 import com.example.leave.dto.CreateEmployeeRequest;
 import com.example.leave.dto.EmployeeFilter;
 import com.example.leave.dto.EmployeeRequest;
@@ -71,6 +73,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.CREATE_EMPLOYEE)
     public EmployeeResponse create(CreateEmployeeRequest request) {
         EmployeeRequest details = request.employee();
         requireUnusedEmail(details.email());
@@ -108,6 +111,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.UPDATE_EMPLOYEE)
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = findEmployee(id);
         if (!employee.getEmail().equals(request.email())) {
@@ -122,6 +126,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.CHANGE_ROLE)
     public EmployeeResponse changeRole(Long id, Role role, AuthenticatedUser user) {
         if (id.equals(user.employeeId())) {
             // Otherwise the last administrator could lock everyone out.
@@ -141,6 +146,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.DEACTIVATE_EMPLOYEE)
     public void deactivate(Long id, AuthenticatedUser user) {
         if (id.equals(user.employeeId())) {
             throw new BusinessRuleException("You cannot deactivate yourself.");

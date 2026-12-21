@@ -8,6 +8,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.leave.aspect.AuditAction;
+import com.example.leave.aspect.Audited;
 import com.example.leave.dto.ChangePasswordRequest;
 import com.example.leave.dto.LoginRequest;
 import com.example.leave.dto.TokenResponse;
@@ -71,6 +73,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
+    @Audited(AuditAction.CHANGE_PASSWORD)
     public void changePassword(AuthenticatedUser user, ChangePasswordRequest request) {
         UserAccount account = userAccountRepository.findByEmployeeId(user.employeeId())
                 .orElseThrow(InvalidCredentialsException::new);
