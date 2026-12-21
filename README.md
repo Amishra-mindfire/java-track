@@ -5,17 +5,27 @@ features, a console-based **Smart Banking System** assignment, and Spring Boot R
 
 ## Contents
 
+### Core Java (`src/core-java`)
+
 | Folder | Topic | What it shows |
 |---|---|---|
-| `src/Oops/Inheritance` | Inheritance | `Vehicle` base class extended by `Car` and `Bike` |
-| `src/Oops/Abstraction` | Abstraction | `PaymentService` interface (Credit / UPI) and the abstract `BaseSwitch` class |
-| `src/Collections` | Collections | `ArrayList`, `HashSet` and other collection basics |
-| `src/Generics` | Generics | A generic `BaseError<T>` wrapper used with different data types |
-| `src/LambdasAndStreams` | Lambdas & Streams | `forEach`, `map`, `filter` and other stream operations |
-| `src/Concurrency` | Concurrency | Two `Runnable` tasks running on separate threads |
-| `src/SmartBankingSystem` | Assignment | Console banking app (details below) |
-| `src/spring-boot/SmartBankingApi` | Assignment | The banking app as a Spring Boot REST API with JDBC, a connection pool, transactions, JWT security and logging ([README](src/spring-boot/SmartBankingApi/README.md)) |
-| `src/spring-boot/LeaveManagementApi` | Assignment | Employee leave and approval REST API with MySQL, JPA, Flyway, JWT roles, transactions, AOP, async emails through Mailpit and Swagger UI ([README](src/spring-boot/LeaveManagementApi/README.md)) |
+| [`Oops/Inheritance`](src/core-java/Oops/Inheritance) | Inheritance | `Vehicle` base class extended by `Car` and `Bike` |
+| [`Oops/Abstraction`](src/core-java/Oops/Abstraction) | Abstraction | `PaymentService` interface (Credit / UPI) and the abstract `BaseSwitch` class |
+| [`Collections`](src/core-java/Collections) | Collections | `ArrayList`, `HashSet` and other collection basics |
+| [`Generics`](src/core-java/Generics) | Generics | A generic `BaseError<T>` wrapper used with different data types |
+| [`LambdasAndStreams`](src/core-java/LambdasAndStreams) | Lambdas & Streams | `forEach`, `map`, `filter` and other stream operations |
+| [`MethodReferences`](src/core-java/MethodReferences) | Method references | `String::toUpperCase` and `System.out::println` compared with the same lambdas |
+| [`Concurrency`](src/core-java/Concurrency) | Concurrency | Two `Runnable` tasks running on separate threads |
+| [`FileHandling`](src/core-java/FileHandling) | File handling | Writing, reading and inspecting a text file with `java.io` |
+| [`SmartBankingSystem`](src/core-java/SmartBankingSystem) | Assignment | Console banking app (details below) |
+
+### Spring Boot (`src/spring-boot`)
+
+| Folder | Topic | What it shows |
+|---|---|---|
+| [`TasksApi`](src/spring-boot/TasksApi) | Practice | A task list REST API: validation, an in-memory or JDBC repository chosen by profile, an AOP logging aspect and a transactional bulk create |
+| [`SmartBankingApi`](src/spring-boot/SmartBankingApi) | Assignment | The banking app as a REST API with JDBC, a connection pool, transactions, JWT security and logging ([README](src/spring-boot/SmartBankingApi/README.md)) |
+| [`LeaveManagementApi`](src/spring-boot/LeaveManagementApi) | Assignment | Employee leave and approval REST API with MySQL, JPA, Flyway, JWT roles, transactions, AOP, async emails through Mailpit and Swagger UI ([README](src/spring-boot/LeaveManagementApi/README.md)) |
 
 ## Smart Banking System
 
@@ -40,7 +50,8 @@ All data is kept in memory.
 All limits and formats live in `util/BankingConstants.java`.
 
 The REST API version, with account-type minimum balances, JWT login and a database, is in
-[`src/spring-boot/SmartBankingApi`](src/spring-boot/SmartBankingApi/README.md).
+[`src/spring-boot/SmartBankingApi`](src/spring-boot/SmartBankingApi/README.md). The console app is in
+[`src/core-java/SmartBankingSystem`](src/core-java/SmartBankingSystem).
 
 ### Structure
 ```
@@ -57,20 +68,42 @@ SmartBankingSystem/
 
 ## Running
 
-**Requirements**
-- Smart Banking System: JDK 17 or later.
-- The other examples print with `IO.println`, which needs **JDK 25 or later**.
+### Core Java examples
 
-**In VS Code:** open this folder with the Java extensions installed, open any
-`Main.java` and click **Run**. Sources are in `src`, and compiled classes go to `bin`
-(not committed).
+**Requirements:** JDK 17 or later. Collections, Concurrency, LambdasAndStreams and the two Oops examples print
+with `IO.println`, which needs **JDK 25 or later**.
 
-**From the command line** (run from the repository root):
+**In VS Code:** open this folder with the Java extensions installed, open any `Main.java` and click **Run**.
+Compiled classes go to `bin`, which is not committed.
+
+**From the command line**, run from the repository root. The packages start below `src/core-java`, so that
+folder is the source root:
 
 ```powershell
-javac -d bin (Get-ChildItem -Recurse src/SmartBankingSystem -Filter *.java).FullName
+javac -d bin (Get-ChildItem -Recurse src/core-java/SmartBankingSystem -Filter *.java).FullName
 java -cp bin SmartBankingSystem.Main
 ```
 
-To run another example, compile its folder the same way and use its package name,
-for example `java -cp bin Oops.Inheritance.Main`.
+Another example is compiled the same way and started with its package name, for example
+`java -cp bin Generics.Main` after compiling `src/core-java/Generics`.
+
+FileHandling and MethodReferences have no package, and each has its own `Main`, so give each its own
+output folder:
+
+```powershell
+javac -d bin/FileHandling src/core-java/FileHandling/*.java
+java -cp bin/FileHandling Main
+```
+
+FileHandling writes and reads `example.txt` in the folder it is started from.
+
+### Spring Boot projects
+
+Each project has its own Maven wrapper, so only a JDK 17 or later is needed. Start one from its folder:
+
+```powershell
+cd src/spring-boot/TasksApi
+.\mvnw.cmd spring-boot:run
+```
+
+SmartBankingApi and LeaveManagementApi need some setup first, described in their READMEs.
