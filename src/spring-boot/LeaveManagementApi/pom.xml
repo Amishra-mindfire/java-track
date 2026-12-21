@@ -56,6 +56,12 @@
             <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
 
+        <!-- AspectJ annotations for the timing and audit aspects. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
+        </dependency>
+
         <!-- Spring Data JPA with Hibernate, transactions and the HikariCP connection pool. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -57,6 +57,9 @@ app:
   # Bound to NotificationProperties.
   notifications:
     from: ${MAIL_FROM:no-reply@leave-management.example}
+  logging:
+    # Service calls slower than this are logged as warnings by ExecutionTimeAspect.
+    slow-call-threshold: ${SLOW_CALL_THRESHOLD:500ms}
   # The first administrator, created at startup while there is none. Bound to AdminProperties.
   admin:
     email: ${ADMIN_EMAIL:}
