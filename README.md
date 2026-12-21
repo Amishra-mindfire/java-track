@@ -1,7 +1,7 @@
 # Java Track
 
 Practice programs from my Java learning track: small examples of core language
-features, plus a console-based **Smart Banking System** assignment.
+features, a console-based **Smart Banking System** assignment, and Spring Boot REST API assignments.
 
 ## Contents
 
@@ -15,6 +15,7 @@ features, plus a console-based **Smart Banking System** assignment.
 | `src/Concurrency` | Concurrency | Two `Runnable` tasks running on separate threads |
 | `src/SmartBankingSystem` | Assignment | Console banking app (details below) |
 | `src/spring-boot/SmartBankingApi` | Assignment | The banking app as a Spring Boot REST API with JDBC, a connection pool, transactions, JWT security and logging ([README](src/spring-boot/SmartBankingApi/README.md)) |
+| `src/spring-boot/LeaveManagementApi` | Assignment | Employee leave and approval REST API with MySQL, JPA, Flyway, JWT roles, transactions, AOP, async emails through Mailpit and Swagger UI ([README](src/spring-boot/LeaveManagementApi/README.md)) |
 
 ## Smart Banking System
 
